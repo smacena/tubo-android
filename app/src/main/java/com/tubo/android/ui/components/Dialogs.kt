@@ -114,7 +114,7 @@ fun VideoMenuDialog(video: VideoItem, onDismiss: () -> Unit) {
 
 /** Em quais grupos um canal está. */
 @Composable
-fun GroupAssignDialog(channelUrl: String, channelName: String, onDismiss: () -> Unit) {
+fun GroupAssignDialog(channelUrl: String, channelName: String, mutedUntil: Long = 0, onDismiss: () -> Unit) {
     val groups by Library.groups.collectAsState(initial = emptyList())
     val members by Library.groupMembers.collectAsState(initial = emptyMap())
     val scope = rememberCoroutineScope()
@@ -141,6 +141,24 @@ fun GroupAssignDialog(channelUrl: String, channelName: String, onDismiss: () -> 
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(12.dp),
                     )
+                }
+                item {
+                    val muted = mutedUntil > System.currentTimeMillis()
+                    Column(Modifier.padding(top = 12.dp)) {
+                        Text(
+                            if (muted) "silenciado no feed até " + java.text.DateFormat.getDateInstance().format(java.util.Date(mutedUntil))
+                            else "silenciar no feed (sem cancelar a inscrição)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row {
+                            val day = 24L * 60 * 60 * 1000
+                            listOf("1 dia" to day, "1 semana" to 7 * day, "1 mês" to 30 * day).forEach { (label, ms) ->
+                                TextButton(onClick = { scope.launch { Library.muteChannel(channelUrl, ms) }; onDismiss() }) { Text(label) }
+                            }
+                            if (muted) TextButton(onClick = { scope.launch { Library.muteChannel(channelUrl, 0) }; onDismiss() }) { Text("reativar") }
+                        }
+                    }
                 }
             }
         },

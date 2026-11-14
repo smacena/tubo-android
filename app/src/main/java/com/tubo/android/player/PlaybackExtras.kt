@@ -62,12 +62,42 @@ class PlaybackExtras(
         }
     }
 
+    private var lastTick = 0L
+    private var warnedLimit = false
+
     private suspend fun tick() {
+        lastTick = System.currentTimeMillis()
         while (scope.isActive) {
             checkSegments()
+            checkSleepAndLimit()
             val now = System.currentTimeMillis()
             if (now - lastSave > 5_000) saveProgress()
             delay(300)
+        }
+    }
+
+    private fun checkSleepAndLimit() {
+        val now = System.currentTimeMillis()
+        Settings.addWatchedMs((now - lastTick).coerceIn(0, 5_000))
+        lastTick = now
+
+        val sleepAt = PlayerModes.sleepAt.value
+        if (sleepAt in 1..now) {
+            PlayerModes.setSleepTimer(0)
+            player.pause()
+            Toast.makeText(context, "timer: boa noite", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (Settings.overDailyLimit()) {
+            if (Settings.dailyLimitBlocks.value) {
+                PlayerModes.setLimitReached(true)
+                player.pause()
+                Toast.makeText(context, "limite diário atingido", Toast.LENGTH_LONG).show()
+            } else if (!warnedLimit) {
+                warnedLimit = true
+                Toast.makeText(context, "você passou do seu limite de hoje", Toast.LENGTH_LONG).show()
+            }
         }
     }
 

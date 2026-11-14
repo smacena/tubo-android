@@ -62,6 +62,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     val sponsorCats by Settings.sponsorCategories.collectAsState()
     var dialog by remember { mutableStateOf<String?>(null) }
     val pauseHistory by Settings.pauseHistory.collectAsState()
+    val speedPerChannel by Settings.speedPerChannel.collectAsState()
+    val dailyLimit by Settings.dailyLimit.collectAsState()
+    val limitBlocks by Settings.dailyLimitBlocks.collectAsState()
+    val feedWords by Settings.feedBlockedWords.collectAsState()
+    val feedMin by Settings.feedMinMinutes.collectAsState()
+    val dearrowTitles by Settings.dearrowTitles.collectAsState()
+    val dearrowThumbs by Settings.dearrowThumbs.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
@@ -112,8 +119,29 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
         SwitchRow("janela flutuante ao sair do app", "Ao apertar o botão de início com um vídeo tocando", autoPip, Settings::setAutoPip)
 
+        SwitchRow("lembrar velocidade por canal", "Cada canal volta na velocidade que você usou nele", speedPerChannel, Settings::setSpeedPerChannel)
+
         Section("controle do tempo")
         SwitchRow("esconder Shorts", "Na busca, nos relacionados, nos canais e no feed", hideShorts, Settings::setHideShorts)
+        SettingRow(
+            "limite diário",
+            if (dailyLimit == 0) "sem limite" else "$dailyLimit min por dia · hoje: ${Settings.watchedTodayMs() / 60_000} min",
+        ) { dialog = "limit" }
+        if (dailyLimit > 0) {
+            SwitchRow("bloquear ao passar do limite", "Desligado: só avisa", limitBlocks, Settings::setDailyLimitBlocks)
+        }
+        SettingRow(
+            "esconder do feed por palavra",
+            feedWords.ifBlank { "nenhuma (ex.: reagindo, live)" },
+        ) { dialog = "words" }
+        SettingRow(
+            "duração mínima no feed",
+            if (feedMin == 0) "qualquer duração" else "só acima de $feedMin min",
+        ) { dialog = "minDuration" }
+
+        Section("dearrow")
+        SwitchRow("títulos da comunidade", "Troca títulos caça-cliques por títulos honestos", dearrowTitles, Settings::setDearrowTitles)
+        SwitchRow("miniaturas da comunidade", "Troca miniaturas sensacionalistas por cenas do vídeo", dearrowThumbs, Settings::setDearrowThumbs)
 
         Section("sponsorblock")
         Text(
@@ -187,6 +215,23 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     when (dialog) {
+        "limit" -> ChoiceDialog(
+            "limite diário",
+            listOf("sem limite" to 0, "15 min" to 15, "30 min" to 30, "45 min" to 45, "1 hora" to 60, "1h30" to 90, "2 horas" to 120, "3 horas" to 180),
+            dailyLimit, { dialog = null },
+        ) {
+            Settings.setDailyLimit(it)
+            com.tubo.android.player.PlayerModes.setLimitReached(false)
+            dialog = null
+        }
+        "words" -> com.tubo.android.ui.components.TextInputDialog(
+            "palavras separadas por vírgula", initial = feedWords, onDismiss = { dialog = null },
+        ) { Settings.setFeedBlockedWords(it); dialog = null }
+        "minDuration" -> ChoiceDialog(
+            "duração mínima no feed",
+            listOf("qualquer" to 0, "2 min" to 2, "5 min" to 5, "10 min" to 10, "20 min" to 20),
+            feedMin, { dialog = null },
+        ) { Settings.setFeedMinMinutes(it); dialog = null }
         "wifi" -> ChoiceDialog("qualidade no Wi-Fi", Settings.QUALITY_OPTIONS.reversed().map { "${it}p" to it }, qualityWifi, { dialog = null }) {
             Settings.setQualityWifi(it); dialog = null
         }

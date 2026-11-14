@@ -4,6 +4,7 @@ import com.tubo.android.data.db.ChannelGroup
 import com.tubo.android.data.db.GroupMember
 import com.tubo.android.data.db.HistoryEntry
 import com.tubo.android.data.db.LocalPlaylist
+import com.tubo.android.data.db.Note
 import com.tubo.android.data.db.PlaylistEntry
 import com.tubo.android.data.db.Subscription
 import com.tubo.android.data.db.WatchProgress
@@ -51,6 +52,10 @@ object Backup {
             }))
             .put("progress", JSONArray(db.progress().all().map {
                 JSONObject().put("url", it.url).put("positionMs", it.positionMs).put("durationMs", it.durationMs).put("updatedAt", it.updatedAt)
+            }))
+            .put("notes", JSONArray(db.notes().all().map {
+                JSONObject().put("videoUrl", it.videoUrl).put("videoTitle", it.videoTitle)
+                    .put("positionMs", it.positionMs).put("text", it.text).put("createdAt", it.createdAt)
             }))
             .put("settings", JSONObject()
                 .put("qualityWifi", Settings.qualityWifi.value)
@@ -116,6 +121,15 @@ object Backup {
         db.progress().upsertAll(root.optJSONArray("progress").objects().map {
             WatchProgress(it.getString("url"), it.optLong("positionMs"), it.optLong("durationMs"), it.optLong("updatedAt"))
         })
+
+        // Notas: evita duplicar as que já existem (mesmo vídeo, tempo e texto)
+        val existingNotes = db.notes().all().map { Triple(it.videoUrl, it.positionMs, it.text) }.toSet()
+        db.notes().insertAll(root.optJSONArray("notes").objects().map {
+            Note(
+                videoUrl = it.getString("videoUrl"), videoTitle = it.optString("videoTitle"),
+                positionMs = it.optLong("positionMs"), text = it.optString("text"), createdAt = it.optLong("createdAt"),
+            )
+        }.filter { Triple(it.videoUrl, it.positionMs, it.text) !in existingNotes })
 
         root.optJSONObject("settings")?.let { s ->
             if (s.has("qualityWifi")) Settings.setQualityWifi(s.getInt("qualityWifi"))

@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.tubo.android.data.ChannelItem
+import com.tubo.android.data.DeArrow
 import com.tubo.android.data.Library
 import com.tubo.android.data.Settings
 import com.tubo.android.data.ListItem
@@ -58,6 +60,9 @@ fun ListItemRow(item: ListItem, onClick: (ListItem) -> Unit) {
 @Composable
 fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val menu = LocalVideoMenu.current
+    val branding = rememberBranding(item.url)
+    val title = branding?.title ?: item.title
+    val thumbnail = branding?.thumbnail ?: item.thumbnail
     Row(
         Modifier
             .fillMaxWidth()
@@ -67,7 +72,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
     ) {
         Box(Modifier.width(160.dp).aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceVariant)) {
             AsyncImage(
-                model = item.thumbnail,
+                model = thumbnail,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
@@ -100,7 +105,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
         }
         Column(Modifier.weight(1f)) {
             Text(
-                item.title,
+                title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 3,
@@ -123,6 +128,18 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
         }
         trailing?.invoke()
     }
+}
+
+/** Título/miniatura do DeArrow para um vídeo (null enquanto carrega ou se desligado). */
+@Composable
+fun rememberBranding(url: String): DeArrow.Branding? {
+    val titlesOn by Settings.dearrowTitles.collectAsState()
+    val thumbsOn by Settings.dearrowThumbs.collectAsState()
+    if (!titlesOn && !thumbsOn) return null
+    val branding by produceState(DeArrow.cached(url), url) {
+        if (value == null) value = runCatching { DeArrow.branding(url) }.getOrNull()
+    }
+    return branding?.let { DeArrow.Branding(it.title.takeIf { titlesOn }, it.thumbnail.takeIf { thumbsOn }) }
 }
 
 @Composable

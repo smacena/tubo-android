@@ -39,6 +39,16 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - **Importar inscrições** do Google Takeout (`subscriptions.csv`) ou colando uma lista de canais
 - **Backup e restauração** de tudo num arquivo (ajustes → dados)
 
+## Etapa 4
+
+- **DeArrow**: títulos e miniaturas da comunidade no lugar dos caça-cliques (dá para desligar)
+- **Capítulos**: lista para pular direto ao trecho
+- **Modo podcast**: só áudio, timer para dormir, e o fone pula ±30 s
+- **Velocidade por canal**: cada canal lembra a velocidade usada
+- **Notas com tempo** na aba "notas" do vídeo; todas reunidas na biblioteca
+- **Limite diário**: avisa ou bloqueia (escolha nos ajustes)
+- **Filtros no feed**: palavras, duração mínima e silenciar canal por um tempo (toque e segure no canal)
+
 As próximas etapas estão na especificação.
 
 > **Links do YouTube no Android 12 ou mais novo:** o "Compartilhar → Tubo" funciona direto. Para

@@ -28,6 +28,10 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -49,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -84,6 +89,7 @@ import com.tubo.android.data.YouTubeRepository
 import com.tubo.android.player.PlaybackRegistry
 import com.tubo.android.player.PlayerConnection
 import com.tubo.android.player.PlayerUiState
+import com.tubo.android.player.PlayerModes
 import com.tubo.android.player.SubtitleOption
 import com.tubo.android.ui.Format
 import com.tubo.android.ui.Screen
@@ -93,6 +99,7 @@ import com.tubo.android.ui.components.LocalVideoMenu
 import com.tubo.android.ui.components.Loading
 import com.tubo.android.ui.components.PivotHeaders
 import com.tubo.android.ui.components.SubscribeButton
+import com.tubo.android.ui.components.rememberBranding
 import com.tubo.android.ui.components.VideoSurface
 import com.tubo.android.ui.components.friendlyMessage
 import kotlinx.coroutines.launch
@@ -263,6 +270,12 @@ private fun VideoDetailsList(
     val containingFlow = remember(details.url) { Library.playlistsContaining(details.url) }
     val containing by containingFlow.collectAsState(initial = emptyList())
     val inWatchLater = LocalPlaylist.WATCH_LATER_ID in containing
+    val podcast by PlayerModes.podcast.collectAsState()
+    val sleepAt by PlayerModes.sleepAt.collectAsState()
+    val limitReached by PlayerModes.limitReached.collectAsState()
+    val notesFlow = remember(details.url) { Library.notesFor(details.url) }
+    val notes by notesFlow.collectAsState(initial = emptyList())
+    var addingNoteAt by remember { mutableStateOf<Long?>(null) }
 
     // Comentários: carrega a primeira página ao abrir a aba e mais ao chegar no fim
     val nearEnd by remember {
@@ -290,7 +303,24 @@ private fun VideoDetailsList(
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item(key = "title") {
             Column(Modifier.padding(16.dp)) {
-                Text(details.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                val branding = rememberBranding(details.url)
+                Text(branding?.title ?: details.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                if (branding?.title != null) {
+                    Text(
+                        "título original: ${details.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (limitReached) {
+                    Text(
+                        "limite diário atingido. Para assistir mais hoje, mude o limite nos ajustes.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Text(
                     Format.joinDot(
                         if (details.isLive) "ao vivo" else Format.views(details.viewCount),
@@ -321,6 +351,13 @@ private fun VideoDetailsList(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
+                if (details.chapters.isNotEmpty()) {
+                    ActionTile(Icons.AutoMirrored.Filled.List, "capítulos") { dialog = "chapters" }
+                }
+                ActionTile(Icons.Filled.Podcasts, if (podcast) "podcast ✓" else "podcast") {
+                    scope.launch { runCatching { connection.setPodcast(details, !podcast) } }
+                }
+                ActionTile(Icons.Filled.Bedtime, if (sleepAt > 0) "timer ✓" else "timer") { dialog = "sleep" }
                 if (playerState.availableHeights.isNotEmpty()) {
                     ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
                 }
@@ -404,14 +441,41 @@ private fun VideoDetailsList(
 
         item(key = "pivot") {
             PivotHeaders(
-                titles = listOf("relacionados", "comentários"),
+                titles = listOf("relacionados", "comentários", "notas"),
                 selected = tab,
                 onSelect = { tab = it },
                 modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
             )
         }
 
-        if (tab == 0) {
+        if (tab == 2) {
+            item(key = "add-note") {
+                val pos = controllerPosition(connection)
+                Text(
+                    "+ nota em ${Format.duration(pos / 1000).ifEmpty { "0:00" }}",
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().clickable { addingNoteAt = connection.controller.value?.currentPosition ?: 0 }.padding(16.dp),
+                )
+            }
+            if (notes.isEmpty()) item { InfoLine("Anote trechos importantes. Tocar no tempo volta ao ponto do vídeo.") }
+            items(notes, key = { "n|" + it.id }) { note ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        Format.duration(note.positionMs / 1000).ifEmpty { "0:00" },
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { connection.seekTo(note.positionMs) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Text(note.text, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                    IconButton(onClick = { scope.launch { Library.deleteNote(note.id) } }) {
+                        Icon(Icons.Filled.Close, contentDescription = "apagar nota", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else if (tab == 0) {
             val related = if (hideShorts) details.related.filterNot { it is VideoItem && it.isShort } else details.related
             items(related, key = { "r|" + it.url }) { item -> ListItemRow(item, onOpenItem) }
         } else {
@@ -432,6 +496,17 @@ private fun VideoDetailsList(
         }
     }
 
+    addingNoteAt?.let { at ->
+        com.tubo.android.ui.components.TextInputDialog(
+            "nota em ${Format.duration(at / 1000).ifEmpty { "0:00" }}",
+            confirmLabel = "salvar",
+            onDismiss = { addingNoteAt = null },
+        ) { text ->
+            addingNoteAt = null
+            scope.launch { Library.addNote(details.url, details.title, at, text) }
+        }
+    }
+
     when (dialog) {
         "speed" -> SpeedDialog(playerState.speed, onDismiss = { dialog = null }) { connection.setSpeed(it) }
         "quality" -> ChoiceDialog(
@@ -440,10 +515,34 @@ private fun VideoDetailsList(
             selected = playerState.height,
             onDismiss = { dialog = null },
         ) { onChangeQuality(it); dialog = null }
+        "chapters" -> ChoiceDialog(
+            title = "capítulos",
+            options = details.chapters.map { "${Format.duration(it.startSeconds.toLong()).ifEmpty { "0:00" }}  ${it.title}" to it.startSeconds },
+            selected = null,
+            onDismiss = { dialog = null },
+        ) { connection.seekTo(it * 1000L); dialog = null }
+        "sleep" -> ChoiceDialog(
+            title = "timer para dormir",
+            options = listOf("desligado" to 0, "15 min" to 15, "30 min" to 30, "45 min" to 45, "1 hora" to 60, "1h30" to 90),
+            selected = null,
+            onDismiss = { dialog = null },
+        ) { PlayerModes.setSleepTimer(it); dialog = null }
         "subs" -> SubtitleDialog(playerState.subtitles, onDismiss = { dialog = null }) {
             connection.selectSubtitle(it); dialog = null
         }
     }
+}
+
+/** Posição atual do player, atualizada a cada segundo (para o botão de nova nota). */
+@Composable
+private fun controllerPosition(connection: PlayerConnection): Long {
+    val pos by produceState(0L, connection) {
+        while (true) {
+            value = connection.controller.value?.currentPosition ?: 0
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    return pos
 }
 
 /** Links da descrição: tempos pulam no vídeo, links do YouTube abrem no app, o resto no navegador. */

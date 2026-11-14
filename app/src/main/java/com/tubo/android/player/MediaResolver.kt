@@ -32,11 +32,16 @@ object MediaResolver {
 
     class ResolveException(message: String) : Exception(message)
 
-    suspend fun resolve(info: StreamInfo, targetHeight: Int): ResolvedMedia =
-        withContext(Dispatchers.IO) { resolveBlocking(info, targetHeight) }
+    suspend fun resolve(info: StreamInfo, targetHeight: Int, audioOnly: Boolean = false): ResolvedMedia =
+        withContext(Dispatchers.IO) { resolveBlocking(info, targetHeight, audioOnly) }
 
-    fun resolveBlocking(info: StreamInfo, targetHeight: Int): ResolvedMedia {
+    fun resolveBlocking(info: StreamInfo, targetHeight: Int, audioOnly: Boolean = false): ResolvedMedia {
         val subtitles = pickSubtitles(info)
+        if (audioOnly && info.streamType != StreamType.LIVE_STREAM && info.streamType != StreamType.AUDIO_LIVE_STREAM) {
+            pickAudio(info.audioStreams.orEmpty())?.let { toPiece(it, info) }?.let { piece ->
+                return ResolvedMedia(info.url, listOf(piece), emptyList(), 0, emptyList(), info.duration, audioOnly = true)
+            }
+        }
         return when (info.streamType) {
             StreamType.LIVE_STREAM, StreamType.AUDIO_LIVE_STREAM -> resolveLive(info, subtitles)
             else -> resolveVod(info, targetHeight, subtitles)

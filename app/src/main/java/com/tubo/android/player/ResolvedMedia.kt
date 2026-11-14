@@ -37,4 +37,5 @@ data class ResolvedMedia(
     /** Alturas disponíveis para troca manual. */
     val availableHeights: List<Int>,
     val durationSeconds: Long,
+    val audioOnly: Boolean = false,
 )

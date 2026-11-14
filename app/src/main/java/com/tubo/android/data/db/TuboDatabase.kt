@@ -2,6 +2,7 @@ package com.tubo.android.data.db
 
 import android.content.Context
 import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -22,6 +23,8 @@ data class Subscription(
     val avatar: String?,
     val subscribedAt: Long,
     val lastRefreshed: Long = 0,
+    /** Silenciado no feed até esta hora (ms); 0 = não silenciado. */
+    @ColumnInfo(defaultValue = "0") val mutedUntil: Long = 0,
 )
 
 @Entity(tableName = "feed_videos", indices = [Index("channelUrl"), Index("uploadedAt")])
@@ -91,6 +94,17 @@ data class HistoryEntry(
     val watchedAt: Long,
 )
 
+/** Nota com tempo dentro de um vídeo ("12:40 — explicação importante"). */
+@Entity(tableName = "notes", indices = [Index("videoUrl")])
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val videoUrl: String,
+    val videoTitle: String,
+    val positionMs: Long,
+    val text: String,
+    val createdAt: Long,
+)
+
 /** Playlist com a contagem de vídeos e a capa (miniatura do mais recente). */
 data class PlaylistSummary(val id: Long, val name: String, val count: Int, val thumbnail: String?)
 
@@ -116,6 +130,9 @@ interface SubscriptionDao {
 
     @Query("UPDATE subscriptions SET lastRefreshed = :time WHERE url = :url")
     suspend fun markRefreshed(url: String, time: Long)
+
+    @Query("UPDATE subscriptions SET mutedUntil = :until WHERE url = :url")
+    suspend fun setMutedUntil(url: String, until: Long)
 
     @Query("UPDATE subscriptions SET avatar = :avatar WHERE url = :url")
     suspend fun setAvatar(url: String, avatar: String)
@@ -217,6 +234,30 @@ interface PlaylistDao {
 }
 
 @Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes WHERE videoUrl = :url ORDER BY positionMs")
+    fun observeForVideo(url: String): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes")
+    suspend fun all(): List<Note>
+
+    @Insert
+    suspend fun insert(note: Note): Long
+
+    @Insert
+    suspend fun insertAll(notes: List<Note>)
+
+    @Query("UPDATE notes SET text = :text WHERE id = :id")
+    suspend fun updateText(id: Long, text: String)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
 interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY watchedAt DESC LIMIT 1000")
     fun observe(): Flow<List<HistoryEntry>>
@@ -274,11 +315,12 @@ interface ProgressDao {
     entities = [
         Subscription::class, FeedVideo::class, WatchProgress::class,
         ChannelGroup::class, GroupMember::class, LocalPlaylist::class, PlaylistEntry::class, HistoryEntry::class,
+        Note::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     // Atualiza o banco de quem já tem o app sem apagar nada
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class TuboDatabase : RoomDatabase() {
     abstract fun subscriptions(): SubscriptionDao
@@ -287,6 +329,7 @@ abstract class TuboDatabase : RoomDatabase() {
     abstract fun groups(): GroupDao
     abstract fun playlists(): PlaylistDao
     abstract fun history(): HistoryDao
+    abstract fun notes(): NoteDao
 
     companion object {
         @Volatile private var instance: TuboDatabase? = null

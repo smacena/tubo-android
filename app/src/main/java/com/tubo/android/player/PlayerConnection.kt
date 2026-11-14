@@ -77,25 +77,50 @@ class PlayerConnection(context: Context) {
 
     /** Começa a tocar um vídeo (busca os streams na qualidade padrão da rede atual). */
     suspend fun play(details: VideoDetails, startPositionMs: Long = 0) {
-        val resolved = PlaybackRegistry.resolved(details.url)
-            ?: MediaResolver.resolve(details.info, Settings.preferredQuality())
+        if (Settings.overDailyLimit() && Settings.dailyLimitBlocks.value) {
+            PlayerModes.setLimitReached(true)
+            return
+        }
+        PlayerModes.setLimitReached(false)
+        val podcast = PlayerModes.podcast.value
+        val resolved = PlaybackRegistry.resolved(details.url)?.takeIf { it.audioOnly == podcast }
+            ?: MediaResolver.resolve(details.info, Settings.preferredQuality(), audioOnly = podcast)
                 .also(PlaybackRegistry::putResolved)
+        currentChannel = details.channelUrl
         val c = _controller.value ?: return
         val start = if (startPositionMs > 0 || details.isLive) startPositionMs
         else com.tubo.android.data.Library.resumePosition(details.url)
         _state.value = _state.value.copy(error = null)
         com.tubo.android.data.Library.recordHistory(details.toVideoItem())
         c.setMediaItem(mediaItemFor(details, resolved), start)
+        c.setPlaybackSpeed(Settings.speedFor(details.channelUrl) ?: 1f)
         c.prepare()
         c.play()
     }
+
+    /** Liga/desliga o modo podcast (só áudio) no vídeo atual, mantendo a posição. */
+    suspend fun setPodcast(details: VideoDetails?, on: Boolean) {
+        PlayerModes.setPodcast(on)
+        val c = _controller.value ?: return
+        if (details == null || c.currentMediaItem?.mediaId != details.url) return
+        val position = c.currentPosition
+        val wasPlaying = c.playWhenReady
+        val resolved = MediaResolver.resolve(details.info, Settings.preferredQuality(), audioOnly = on)
+            .also(PlaybackRegistry::putResolved)
+        c.setMediaItem(mediaItemFor(details, resolved), position)
+        c.prepare()
+        c.playWhenReady = wasPlaying
+    }
+
+    private var currentChannel: String? = null
 
     /** Troca a qualidade mantendo a posição. */
     suspend fun changeQuality(details: VideoDetails, height: Int) {
         val c = _controller.value ?: return
         val position = c.currentPosition
         val wasPlaying = c.playWhenReady
-        val resolved = MediaResolver.resolve(details.info, height).also(PlaybackRegistry::putResolved)
+        val resolved = MediaResolver.resolve(details.info, height, audioOnly = PlayerModes.podcast.value)
+            .also(PlaybackRegistry::putResolved)
         c.setMediaItem(mediaItemFor(details, resolved), position)
         c.prepare()
         c.playWhenReady = wasPlaying
@@ -103,6 +128,7 @@ class PlayerConnection(context: Context) {
 
     fun setSpeed(speed: Float) {
         _controller.value?.setPlaybackSpeed(speed)
+        Settings.rememberSpeed(currentChannel, speed)
     }
 
     fun togglePlay() {

@@ -6,6 +6,7 @@ import com.tubo.android.data.db.FeedVideo
 import com.tubo.android.data.db.GroupMember
 import com.tubo.android.data.db.HistoryEntry
 import com.tubo.android.data.db.LocalPlaylist
+import com.tubo.android.data.db.Note
 import com.tubo.android.data.db.PlaylistEntry
 import com.tubo.android.data.db.PlaylistSummary
 import com.tubo.android.data.db.Subscription
@@ -124,6 +125,22 @@ object Library {
         )
     }
     suspend fun removeFromPlaylist(playlistId: Long, url: String) = db.playlists().removeItem(playlistId, url)
+
+    // ---------- Silenciar canal no feed ----------
+
+    suspend fun muteChannel(channelUrl: String, durationMs: Long) =
+        db.subscriptions().setMutedUntil(channelUrl, if (durationMs <= 0) 0 else System.currentTimeMillis() + durationMs)
+
+    // ---------- Notas com tempo ----------
+
+    fun notesFor(videoUrl: String): Flow<List<Note>> = db.notes().observeForVideo(videoUrl)
+    val allNotes: Flow<List<Note>> get() = db.notes().observeAll()
+
+    suspend fun addNote(videoUrl: String, videoTitle: String, positionMs: Long, text: String) {
+        db.notes().insert(Note(videoUrl = videoUrl, videoTitle = videoTitle, positionMs = positionMs, text = text.trim(), createdAt = System.currentTimeMillis()))
+    }
+    suspend fun updateNote(id: Long, text: String) = db.notes().updateText(id, text.trim())
+    suspend fun deleteNote(id: Long) = db.notes().delete(id)
 
     // ---------- Histórico ----------
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -108,9 +109,21 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
 
     LaunchedEffect(Unit) { Library.refreshFeedIfStale() }
 
-    val items = remember(feed, group, members) {
+    val words by Settings.feedBlockedWords.collectAsState()
+    val minMinutes by Settings.feedMinMinutes.collectAsState()
+    val items = remember(feed, group, members, subs, words, minMinutes) {
         val channels = group?.let { members[it].orEmpty() }
-        feed.orEmpty().filter { channels == null || it.channelUrl in channels }.map(FeedVideo::toItem)
+        val now = System.currentTimeMillis()
+        val muted = subs.orEmpty().filter { it.mutedUntil > now }.map { it.url }.toSet()
+        val blocked = Settings.blockedWords()
+        feed.orEmpty()
+            .asSequence()
+            .filter { channels == null || it.channelUrl in channels }
+            .filter { it.channelUrl !in muted }
+            .filter { v -> blocked.none { v.title.lowercase().contains(it) } }
+            .filter { minMinutes == 0 || it.isLive || it.durationSeconds <= 0 || it.durationSeconds >= minMinutes * 60L }
+            .map(FeedVideo::toItem)
+            .toList()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -160,7 +173,7 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
     val scope = rememberCoroutineScope()
     var group by rememberSaveable { mutableStateOf<Long?>(null) }
     var importing by remember { mutableStateOf(false) }
-    var assigning by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var assigning by remember { mutableStateOf<com.tubo.android.data.db.Subscription?>(null) }
     var editingGroup by remember { mutableStateOf(false) }
 
     val shown = remember(subs, group, members) {
@@ -186,7 +199,7 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
                             .fillMaxWidth()
                             .combinedClickable(
                                 onClick = { onOpenItem(ChannelItem(sub.url, sub.name, sub.avatar, -1, -1)) },
-                                onLongClick = { assigning = sub.url to sub.name },
+                                onLongClick = { assigning = sub },
                             )
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -200,7 +213,9 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
                         )
                         Column(Modifier.weight(1f)) {
                             Text(sub.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val names = groups.filter { members[it.id]?.contains(sub.url) == true }.joinToString { it.name }
+                            val names = (groups.filter { members[it.id]?.contains(sub.url) == true }.map { it.name } +
+                                listOfNotNull(if (sub.mutedUntil > System.currentTimeMillis()) "silenciado" else null))
+                                .joinToString()
                             if (names.isNotEmpty()) {
                                 Text(names, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -212,7 +227,7 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
     }
 
     if (importing) ImportDialog(onDismiss = { importing = false })
-    assigning?.let { (url, name) -> GroupAssignDialog(url, name, onDismiss = { assigning = null }) }
+    assigning?.let { s -> GroupAssignDialog(s.url, s.name, s.mutedUntil, onDismiss = { assigning = null }) }
     if (editingGroup) {
         val current = groups.firstOrNull { it.id == group }
         if (current == null) {
@@ -254,6 +269,9 @@ fun LibraryPage(onOpen: (Screen) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             LibraryTile(Icons.Filled.History, "histórico", null) { onOpen(Screen.History) }
+        }
+        item {
+            LibraryTile(Icons.AutoMirrored.Filled.Notes, "notas", "anotações com tempo nos vídeos") { onOpen(Screen.Notes) }
         }
         items(playlists, key = { it.id }) { p ->
             val icon = if (p.id == LocalPlaylist.WATCH_LATER_ID) Icons.Filled.WatchLater else null
@@ -443,6 +461,46 @@ fun HistoryScreen(onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
             confirmButton = { TextButton(onClick = { clearing = false; scope.launch { Library.clearHistory() } }) { Text("apagar") } },
             dismissButton = { TextButton(onClick = { clearing = false }) { Text("cancelar") } },
         )
+    }
+}
+
+@Composable
+fun NotesScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
+    val notes by Library.allNotes.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        BackHeader("notas", onBack)
+        if (notes.isEmpty()) {
+            EmptyMessage("nenhuma nota", "Na página de um vídeo, abra a aba \"notas\" para anotar um trecho.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                val grouped = notes.groupBy { it.videoUrl }
+                grouped.forEach { (url, list) ->
+                    item(key = "v|$url") {
+                        Text(
+                            list.first().videoTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth().clickable { onOpen(Screen.Video(url)) }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(list.sortedBy { it.positionMs }, key = { "n|" + it.id }) { note ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                com.tubo.android.ui.Format.duration(note.positionMs / 1000).ifEmpty { "0:00" },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(56.dp),
+                            )
+                            Text(note.text, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { scope.launch { Library.deleteNote(note.id) } }) {
+                                Icon(Icons.Filled.Close, "apagar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

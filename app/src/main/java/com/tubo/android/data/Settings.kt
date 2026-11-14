@@ -59,6 +59,28 @@ object Settings {
     private val _pauseHistory = MutableStateFlow(false)
     val pauseHistory: StateFlow<Boolean> = _pauseHistory.asStateFlow()
 
+    private val _dearrowTitles = MutableStateFlow(true)
+    val dearrowTitles: StateFlow<Boolean> = _dearrowTitles.asStateFlow()
+    private val _dearrowThumbs = MutableStateFlow(true)
+    val dearrowThumbs: StateFlow<Boolean> = _dearrowThumbs.asStateFlow()
+
+    private val _speedPerChannel = MutableStateFlow(true)
+    val speedPerChannel: StateFlow<Boolean> = _speedPerChannel.asStateFlow()
+
+    /** Limite diário em minutos (0 = sem limite). */
+    private val _dailyLimit = MutableStateFlow(0)
+    val dailyLimit: StateFlow<Int> = _dailyLimit.asStateFlow()
+    /** true = bloqueia ao passar do limite; false = só avisa. */
+    private val _dailyLimitBlocks = MutableStateFlow(false)
+    val dailyLimitBlocks: StateFlow<Boolean> = _dailyLimitBlocks.asStateFlow()
+
+    /** Palavras que escondem vídeos do feed (separadas por vírgula). */
+    private val _feedBlockedWords = MutableStateFlow("")
+    val feedBlockedWords: StateFlow<String> = _feedBlockedWords.asStateFlow()
+    /** Duração mínima dos vídeos do feed, em minutos (0 = qualquer). */
+    private val _feedMinMinutes = MutableStateFlow(0)
+    val feedMinMinutes: StateFlow<Int> = _feedMinMinutes.asStateFlow()
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("tubo", Context.MODE_PRIVATE)
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -69,9 +91,57 @@ object Settings {
         _accent.value = prefs.getLong("accent", ACCENTS.first())
         _hideShorts.value = prefs.getBoolean("hide_shorts", true)
         _pauseHistory.value = prefs.getBoolean("pause_history", false)
+        _dearrowTitles.value = prefs.getBoolean("dearrow_titles", true)
+        _dearrowThumbs.value = prefs.getBoolean("dearrow_thumbs", true)
+        _speedPerChannel.value = prefs.getBoolean("speed_per_channel", true)
+        _dailyLimit.value = prefs.getInt("daily_limit", 0)
+        _dailyLimitBlocks.value = prefs.getBoolean("daily_limit_blocks", false)
+        _feedBlockedWords.value = prefs.getString("feed_blocked_words", "").orEmpty()
+        _feedMinMinutes.value = prefs.getInt("feed_min_minutes", 0)
         _sponsorCategories.value = prefs.getStringSet("sponsor_categories", null)?.toSet()
             ?: defaultSponsorCategories()
     }
+
+    fun setDearrowTitles(on: Boolean) { _dearrowTitles.value = on; prefs.edit().putBoolean("dearrow_titles", on).apply() }
+    fun setDearrowThumbs(on: Boolean) { _dearrowThumbs.value = on; prefs.edit().putBoolean("dearrow_thumbs", on).apply() }
+    fun setSpeedPerChannel(on: Boolean) { _speedPerChannel.value = on; prefs.edit().putBoolean("speed_per_channel", on).apply() }
+    fun setDailyLimit(minutes: Int) { _dailyLimit.value = minutes; prefs.edit().putInt("daily_limit", minutes).apply() }
+    fun setDailyLimitBlocks(on: Boolean) { _dailyLimitBlocks.value = on; prefs.edit().putBoolean("daily_limit_blocks", on).apply() }
+    fun setFeedBlockedWords(text: String) { _feedBlockedWords.value = text; prefs.edit().putString("feed_blocked_words", text).apply() }
+    fun setFeedMinMinutes(minutes: Int) { _feedMinMinutes.value = minutes; prefs.edit().putInt("feed_min_minutes", minutes).apply() }
+
+    /** Palavras bloqueadas já separadas e em minúsculas. */
+    fun blockedWords(): List<String> =
+        feedBlockedWords.value.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    // ---------- Velocidade por canal ----------
+
+    fun speedFor(channelUrl: String?): Float? {
+        if (channelUrl.isNullOrEmpty() || !speedPerChannel.value) return null
+        return prefs.getFloat("speed:$channelUrl", 0f).takeIf { it > 0f }
+    }
+
+    fun rememberSpeed(channelUrl: String?, speed: Float) {
+        if (channelUrl.isNullOrEmpty() || !speedPerChannel.value) return
+        prefs.edit().apply { if (speed == 1f) remove("speed:$channelUrl") else putFloat("speed:$channelUrl", speed) }.apply()
+    }
+
+    // ---------- Tempo assistido hoje (limite diário) ----------
+
+    private fun todayKey() = "watched:" + java.time.LocalDate.now().toString()
+
+    fun watchedTodayMs(): Long = prefs.getLong(todayKey(), 0)
+
+    fun addWatchedMs(ms: Long) {
+        val key = todayKey()
+        val editor = prefs.edit().putLong(key, prefs.getLong(key, 0) + ms)
+        // Apaga os dias anteriores
+        prefs.all.keys.filter { it.startsWith("watched:") && it != key }.forEach { editor.remove(it) }
+        editor.apply()
+    }
+
+    /** Passou do limite diário hoje? */
+    fun overDailyLimit(): Boolean = dailyLimit.value > 0 && watchedTodayMs() >= dailyLimit.value * 60_000L
 
     fun setPauseHistory(on: Boolean) { _pauseHistory.value = on; prefs.edit().putBoolean("pause_history", on).apply() }
 

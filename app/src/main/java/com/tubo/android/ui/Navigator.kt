@@ -13,6 +13,7 @@ sealed interface Screen {
     data class Playlist(val url: String) : Screen
     data class LocalPlaylist(val id: Long) : Screen
     data object History : Screen
+    data object Notes : Screen
 }
 
 /** Uma tela na pilha, com os próprios ViewModels (apagados quando a tela sai da pilha). */
