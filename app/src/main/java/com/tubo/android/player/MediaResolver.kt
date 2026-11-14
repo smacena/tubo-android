@@ -149,13 +149,16 @@ object MediaResolver {
      */
     fun translatedSubtitle(tracks: List<MediaPiece.Subtitle>): MediaPiece.Subtitle? {
         if (!com.tubo.android.data.Settings.translatedSubtitles.value || tracks.isEmpty()) return null
-        if (tracks.any { it.language.startsWith("pt") }) return null
-        // Prefere legenda feita por pessoas (VTT) à automática
-        val source = tracks.filter { it.mimeType == MimeTypes.TEXT_VTT }
-            .let { vtt -> vtt.firstOrNull { !it.label.contains("automática") } ?: vtt.firstOrNull() } ?: return null
+        // Só esconde se já houver português feito por pessoas (a automática às vezes não carrega)
+        if (tracks.any { it.language.startsWith("pt") && !it.label.contains("automática") }) return null
+        // Prefere legenda de outro idioma feita por pessoas; senão, a automática
+        val others = tracks.filterNot { it.language.startsWith("pt") }.ifEmpty { tracks }
+        val source = others.firstOrNull { !it.label.contains("automática") } ?: others.first()
+        // O tradutor trabalha com VTT: pede o original nesse formato
+        val vttUri = source.uri.replace(Regex("&fmt=[^&#]*"), "") + "&fmt=vtt"
         return MediaPiece.Subtitle(
-            uri = source.uri + "&tlang=pt#" + SafeSubtitleDataSource.TRANSLATE + source.language.substringBefore('-'),
-            mimeType = source.mimeType,
+            uri = vttUri + "&tlang=pt#" + SafeSubtitleDataSource.TRANSLATE + source.language.substringBefore('-'),
+            mimeType = MimeTypes.TEXT_VTT,
             language = "pt",
             label = "Português (traduzida)",
         )
