@@ -36,6 +36,12 @@ object SubtitleTranslator {
         val map = unique.zip(translated).toMap()
 
         val out = lines.toMutableList()
+        // Tira as posições das linhas de tempo (o YouTube manda "align:start position:0%",
+        // que joga a legenda para o canto esquerdo): fica centralizada embaixo
+        out.indices.filter { out[it].contains("-->") }.forEach { i ->
+            val parts = out[i].trim().split(Regex("\\s+"))
+            if (parts.size >= 3) out[i] = "${parts[0]} --> ${parts[2]}"
+        }
         textIdx.forEachIndexed { k, i ->
             val src = cleaned[k]
             out[i] = if (src.isEmpty()) "" else map[src] ?: src
