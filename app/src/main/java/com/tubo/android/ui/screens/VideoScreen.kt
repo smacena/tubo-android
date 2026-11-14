@@ -209,6 +209,7 @@ fun VideoScreen(
             player = controller,
             showControls = !inPip,
             onFullscreenToggle = if (inPip) null else onFullscreenChange,
+            fullscreen = fullscreen,
             modifier = Modifier.fillMaxSize(),
         )
         return

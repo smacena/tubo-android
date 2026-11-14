@@ -41,6 +41,7 @@ fun VideoSurface(
     player: Player?,
     showControls: Boolean,
     onFullscreenToggle: ((Boolean) -> Unit)?,
+    fullscreen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
@@ -56,8 +57,11 @@ fun VideoSurface(
         update = { view ->
             view.player = player
             view.useController = showControls
+            // O ícone segue o estado real (a view é recriada ao entrar/sair da tela cheia)
+            view.setFullscreenButtonState(fullscreen)
             if (onFullscreenToggle != null) {
-                view.setFullscreenButtonClickListener { onFullscreenToggle(it) }
+                // Ignora o estado interno do botão: alterna a partir do estado do app
+                view.setFullscreenButtonClickListener { onFullscreenToggle(!fullscreen) }
             } else {
                 view.setFullscreenButtonClickListener(null)
             }

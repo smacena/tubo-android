@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.OrientationEventListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -60,6 +61,16 @@ class MainActivity : ComponentActivity(), ActivityActions {
             val playerState by connection.state.collectAsState()
 
             val eligible = autoPip && playerState.isPlaying && navigator.current.screen is Screen.Video
+
+            // Abriu um vídeo com o celular já deitado: tela cheia direto
+            val currentScreen = navigator.current.screen
+            LaunchedEffect(currentScreen) {
+                if (currentScreen is Screen.Video && !fullscreenOn && !inPip &&
+                    resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                ) {
+                    applyFullscreen(true)
+                }
+            }
             LaunchedEffect(eligible) {
                 pipEligible = eligible
                 updatePipParams()
@@ -115,6 +126,7 @@ class MainActivity : ComponentActivity(), ActivityActions {
     }
 
     override fun onDestroy() {
+        orientationListener?.disable()
         connection.release()
         super.onDestroy()
     }
@@ -160,16 +172,59 @@ class MainActivity : ComponentActivity(), ActivityActions {
         moveTaskToBack(true)
     }
 
+    /** Botão de tela cheia (ou voltar): trava deitado ao entrar, volta em pé ao sair. */
     override fun setFullscreen(on: Boolean) {
+        if (on) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            applyFullscreen(true)
+        } else {
+            applyFullscreen(false)
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                // Força em pé; libera o giro automático quando o celular estiver em pé de verdade
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                releaseOrientationWhenUpright()
+            } else {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    private fun applyFullscreen(on: Boolean) {
         fullscreenOn = on
         val insets = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insets.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             insets.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private var orientationListener: OrientationEventListener? = null
+
+    private fun releaseOrientationWhenUpright() {
+        orientationListener?.disable()
+        orientationListener = object : OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                if (degrees == ORIENTATION_UNKNOWN) return
+                if (degrees < 20 || degrees > 340) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    disable()
+                    orientationListener = null
+                }
+            }
+        }.also { if (it.canDetectOrientation()) it.enable() else requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+
+    /** Girar o celular na página do vídeo entra/sai da tela cheia sozinho. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isInPictureInPictureMode || inPip) return
+        val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val onVideo = navigator.current.screen is Screen.Video
+        when {
+            landscape && onVideo && !fullscreenOn -> applyFullscreen(true)
+            !landscape && fullscreenOn && requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED -> applyFullscreen(false)
         }
     }
 }
