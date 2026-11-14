@@ -73,6 +73,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val translatedSubs by Settings.translatedSubtitles.collectAsState()
     val githubToken by Settings.githubToken.collectAsState()
     val updateState by Updater.state.collectAsState()
+    var lumiaMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
@@ -199,6 +200,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
 
+        Section("lumia")
+        SettingRow("sincronizar inscrições com o Lumia", lumiaMessage ?: "junta os canais dos dois aparelhos (abra o Tubo no Lumia antes)") {
+            dialog = "lumia"
+        }
+
         Section("atualizações")
         SettingRow(
             "procurar atualização",
@@ -235,6 +241,15 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     when (dialog) {
+        "lumia" -> com.tubo.android.ui.components.LumiaPickerDialog("sincronizar com o Lumia", onDismiss = { dialog = null }) { lumia ->
+            dialog = null
+            lumiaMessage = "sincronizando com ${lumia.name}…"
+            scope.launch {
+                val r = com.tubo.android.lumia.LumiaBridge.syncSubscriptions(lumia)
+                lumiaMessage = if (r == null) "o Lumia não respondeu. O Tubo está aberto lá?"
+                else "pronto: ${r.toAndroid} canais vieram do Lumia, ${r.toLumia} foram para o Lumia"
+            }
+        }
         "token" -> com.tubo.android.ui.components.TextInputDialog(
             "chave de acesso (só leitura)", initial = githubToken, confirmLabel = "salvar", onDismiss = { dialog = null },
         ) { Settings.setGithubToken(it); dialog = null }

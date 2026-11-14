@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -428,6 +429,7 @@ private fun VideoDetailsList(
                     },
                 ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
                 ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
+                ActionTile(Icons.Filled.PhoneAndroid, "Lumia") { dialog = "lumia" }
                 ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
                 ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
                 ActionTile(Icons.Filled.Share, "compartilhar") {
@@ -615,6 +617,19 @@ private fun VideoDetailsList(
                 }) { Text(if (download?.isDone == true) "apagar download" else "cancelar") }
             },
         )
+        "lumia" -> com.tubo.android.ui.components.LumiaPickerDialog("mandar para o Lumia", onDismiss = { dialog = null }) { lumia ->
+            dialog = null
+            val pos = connection.controller.value?.currentPosition ?: 0
+            scope.launch {
+                val ok = com.tubo.android.lumia.LumiaBridge.open(lumia, details.url, details.title, pos)
+                if (ok) connection.pause()
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "abrindo no ${lumia.name}" else "o Lumia não respondeu. O Tubo está aberto lá?",
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
         "cast" -> com.tubo.android.ui.components.CastDialog(onDismiss = { dialog = null }) { target ->
             dialog = null
             val pos = connection.controller.value?.currentPosition ?: 0

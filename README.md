@@ -63,6 +63,16 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - Inclinação ao tocar ("tilt") nos blocos, botões e listas
 - Títulos do Pivot deslizam até a aba selecionada
 
+## Etapa 7: integração com o Tubo do Lumia
+
+Pela rede Wi-Fi, sem servidor (o Tubo precisa estar aberto no Lumia):
+
+- **Mandar para o Lumia**: botão "Lumia" na página do vídeo; abre lá no mesmo ponto
+- **Sincronizar inscrições**: ajustes → lumia; junta os canais dos dois aparelhos sem apagar nada
+
+Protocolo: descoberta por UDP 47823 ("TUBO?" / "TUBO! nome") e pedidos JSON por TCP 47824
+(`abrir`, `inscricoes`, `inscrever`). O lado do Lumia fica em `lumia-app/Tubo/Servicos/Ponte.cs`.
+
 ## Transmitir para a TV
 
 - **Chromecast / Google TV**: até 1080p. O celular serve de ponte na rede Wi-Fi (junta vídeo e áudio num manifesto DASH)
