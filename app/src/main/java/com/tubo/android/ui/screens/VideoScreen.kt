@@ -561,12 +561,25 @@ private fun VideoDetailsList(
             onDismiss = { dialog = null },
         ) { connection.seekTo(it * 1000L); dialog = null }
         "download" -> {
-            val heights = details.info.videoOnlyStreams.orEmpty()
+            val avc = details.info.videoOnlyStreams.orEmpty()
                 .filter { it.codec?.startsWith("avc1") == true && it.height in 1..1080 }
-                .map { it.height }.distinct().sortedDescending()
+            val heights = avc.map { it.height }.distinct().sortedDescending()
+            val audioBytes = details.info.audioStreams.orEmpty()
+                .filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }
+                .maxByOrNull { it.averageBitrate }?.itagItem?.contentLength?.takeIf { it > 0 } ?: 0L
+            fun size(bytes: Long) = when {
+                bytes <= 0 -> ""
+                bytes >= 1_000_000_000 -> " · ~%.1f GB".format(bytes / 1e9)
+                else -> " · ~%.0f MB".format(bytes / 1e6)
+            }
+            fun videoBytes(h: Int) = avc.filter { it.height == h }.maxOfOrNull { it.itagItem?.contentLength ?: 0L } ?: 0L
             ChoiceDialog(
                 title = "baixar",
-                options = heights.map { "vídeo ${it}p" to it } + ("vídeo (qualidade básica)" to 360).takeIf { heights.isEmpty() }.let { listOfNotNull(it) } + ("só áudio" to 0),
+                options = heights.map { h ->
+                    val v = videoBytes(h)
+                    "vídeo ${h}p" + size(if (v > 0) v + audioBytes else 0) to h
+                } + listOfNotNull(("vídeo (qualidade básica)" to 360).takeIf { heights.isEmpty() }) +
+                    ("só áudio" + size(audioBytes) to 0),
                 selected = null,
                 onDismiss = { dialog = null },
             ) { h ->

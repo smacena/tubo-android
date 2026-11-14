@@ -51,6 +51,7 @@ class PlayerConnection(context: Context) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
         override fun onPlayerError(error: PlaybackException) {
+            if (retryWithoutSubtitles()) return
             _state.value = _state.value.copy(error = error.localizedMessage ?: error.errorCodeName)
         }
     }
@@ -204,6 +205,23 @@ class PlayerConnection(context: Context) {
                 .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
         }
         c.trackSelectionParameters = builder.build()
+    }
+
+    /** Vídeos já repetidos sem legendas (para não entrar em loop). */
+    private val retriedWithoutSubs = mutableSetOf<String>()
+
+    /** Se uma legenda derrubou o vídeo, recarrega sem legendas na mesma posição. */
+    private fun retryWithoutSubtitles(): Boolean {
+        val c = _controller.value ?: return false
+        val item = c.currentMediaItem ?: return false
+        val resolved = PlaybackRegistry.resolved(item.mediaId) ?: return false
+        if (resolved.subtitles.isEmpty() || !retriedWithoutSubs.add(item.mediaId)) return false
+        PlaybackRegistry.putResolved(resolved.copy(subtitles = emptyList()))
+        val position = c.currentPosition
+        c.setMediaItem(item, position)
+        c.prepare()
+        c.play()
+        return true
     }
 
     private fun refresh() {

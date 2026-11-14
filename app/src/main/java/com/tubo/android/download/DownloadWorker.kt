@@ -91,11 +91,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 out
             }
             dao.done(url, output.absolutePath, output.length())
+            notifyFinished("download concluído", "$title · ${mb(output.length())}")
             Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             dao.failed(url, e.localizedMessage ?: e::class.java.simpleName)
+            notifyFinished("download falhou", title)
             Result.failure()
         } finally {
             temp.deleteRecursively()
@@ -138,7 +140,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                     if (length < 0) length = 0
                     dao.progress(url, doneBefore + pos, total)
-                    if (total > 0) runCatching { setForeground(foregroundInfo((doneBefore + pos).toFloat() / total)) }
+                    if (total > 0) runCatching { setForeground(foregroundInfo((doneBefore + pos).toFloat() / total, doneBefore + pos, total)) }
                 }
                 doneBefore += pos
             }
@@ -175,17 +177,45 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    private fun foregroundInfo(progress: Float): ForegroundInfo {
+    private fun mb(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "%.0f MB".format(bytes / 1e6)
+
+    private fun ensureChannel(): NotificationManager {
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
         }
+        return nm
+    }
+
+    private fun openAppIntent() = android.app.PendingIntent.getActivity(
+        applicationContext, 1,
+        android.content.Intent(applicationContext, com.tubo.android.MainActivity::class.java),
+        android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun notifyFinished(heading: String, text: String) {
+        val nm = ensureChannel()
+        val n = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(heading)
+            .setContentText(text)
+            .setContentIntent(openAppIntent())
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(inputData.getString(KEY_URL).hashCode() + 1, n) }
+    }
+
+    private fun foregroundInfo(progress: Float, done: Long = 0, total: Long = 0): ForegroundInfo {
+        ensureChannel()
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("baixando")
+            .setContentTitle(if (total > 0) "baixando · ${mb(done)} de ${mb(total)}" else "baixando")
             .setContentText(title)
+            .setContentIntent(openAppIntent())
             .setOnlyAlertOnce(true)
             .setOngoing(true)
+            // Mostra na hora (o Android costuma atrasar 10 s, e downloads curtos terminavam antes)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setProgress(100, (progress * 100).toInt(), progress <= 0f)
             .build()
         val id = inputData.getString(KEY_URL).hashCode()

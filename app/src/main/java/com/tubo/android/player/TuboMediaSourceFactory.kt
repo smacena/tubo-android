@@ -82,7 +82,7 @@ class TuboMediaSourceFactory(context: Context) : MediaSource.Factory {
         val extractors = ExtractorsFactory {
             arrayOf(SubtitleExtractor(subtitleParserFactory.create(format), format))
         }
-        var factory = ProgressiveMediaSource.Factory(dataSourceFactory, extractors)
+        var factory = ProgressiveMediaSource.Factory(SafeSubtitleDataSource.Factory(dataSourceFactory), extractors)
         subtitlePolicy?.let { factory = factory.setLoadErrorHandlingPolicy(it) }
         return factory.createMediaSource(MediaItem.fromUri(sub.uri))
     }
