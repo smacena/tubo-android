@@ -389,7 +389,7 @@ private fun VideoDetailsList(
                 if (playerState.availableHeights.isNotEmpty()) {
                     ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
                 }
-                if (playerState.subtitles.isNotEmpty()) {
+                if (playerState.subtitles.isNotEmpty() || connection.canTranslate()) {
                     ActionTile(Icons.Filled.Subtitles, playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas") { dialog = "subs" }
                 }
                 ActionTile(
@@ -606,7 +606,12 @@ private fun VideoDetailsList(
             selected = null,
             onDismiss = { dialog = null },
         ) { PlayerModes.setSleepTimer(it); dialog = null }
-        "subs" -> SubtitleDialog(playerState.subtitles, onDismiss = { dialog = null }) {
+        "subs" -> SubtitleDialog(
+            playerState.subtitles,
+            canTranslate = connection.canTranslate(),
+            onTranslate = { connection.addTranslatedSubtitle(); dialog = null },
+            onDismiss = { dialog = null },
+        ) {
             connection.selectSubtitle(it); dialog = null
         }
     }
@@ -760,13 +765,23 @@ fun <T> ChoiceDialog(
 }
 
 @Composable
-private fun SubtitleDialog(options: List<SubtitleOption>, onDismiss: () -> Unit, onSelect: (SubtitleOption?) -> Unit) {
-    val choices = listOf<Pair<String, SubtitleOption?>>("desligadas" to null) + options.map { it.label to it }
+private fun SubtitleDialog(
+    options: List<SubtitleOption>,
+    canTranslate: Boolean,
+    onTranslate: () -> Unit,
+    onDismiss: () -> Unit,
+    onSelect: (SubtitleOption?) -> Unit,
+) {
+    // "TRANSLATE" é um marcador para a opção de traduzir
+    val translateMarker = SubtitleOption("Português (traduzir)", "pt", false, -1)
+    val choices = listOf<Pair<String, SubtitleOption?>>("desligadas" to null) +
+        listOfNotNull(if (canTranslate) translateMarker.label to translateMarker else null) +
+        options.map { it.label to it }
     ChoiceDialog(
         title = "legendas",
         options = choices,
         selected = options.firstOrNull { it.selected },
         onDismiss = onDismiss,
-        onSelect = onSelect,
+        onSelect = { if (it === translateMarker) onTranslate() else onSelect(it) },
     )
 }

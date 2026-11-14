@@ -141,19 +141,24 @@ object MediaResolver {
         return original.maxBy { it.averageBitrate }
     }
 
-    private fun pickSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> {
-        val tracks = baseSubtitles(info)
-        if (!com.tubo.android.data.Settings.translatedSubtitles.value || tracks.isEmpty()) return tracks
-        if (tracks.any { it.language.startsWith("pt") }) return tracks
-        // Sem português: pede ao YouTube a tradução automática da melhor legenda
-        val source = tracks.firstOrNull { !it.label.contains("automática") } ?: tracks.first()
-        val translated = MediaPiece.Subtitle(
-            uri = source.uri + "&tlang=pt",
+    private fun pickSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> = baseSubtitles(info)
+
+    /**
+     * Legenda traduzida para português (só é carregada se a pessoa escolher).
+     * null se o vídeo já tem português, não tem legendas ou a opção está desligada.
+     */
+    fun translatedSubtitle(tracks: List<MediaPiece.Subtitle>): MediaPiece.Subtitle? {
+        if (!com.tubo.android.data.Settings.translatedSubtitles.value || tracks.isEmpty()) return null
+        if (tracks.any { it.language.startsWith("pt") }) return null
+        // Prefere legenda feita por pessoas (VTT) à automática
+        val source = tracks.filter { it.mimeType == MimeTypes.TEXT_VTT }
+            .let { vtt -> vtt.firstOrNull { !it.label.contains("automática") } ?: vtt.firstOrNull() } ?: return null
+        return MediaPiece.Subtitle(
+            uri = source.uri + "&tlang=pt#" + SafeSubtitleDataSource.TRANSLATE + source.language.substringBefore('-'),
             mimeType = source.mimeType,
             language = "pt",
             label = "Português (traduzida)",
         )
-        return listOf(translated) + tracks
     }
 
     private fun baseSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> =

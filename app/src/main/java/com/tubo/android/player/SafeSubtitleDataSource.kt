@@ -28,19 +28,35 @@ class SafeSubtitleDataSource(private val upstream: DataSource) : BaseDataSource(
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         transferInitializing(dataSpec)
-        val fetched = runCatching {
-            try {
-                upstream.open(dataSpec.buildUpon().setPosition(0).setLength(C.LENGTH_UNSET.toLong()).build())
-                DataSourceUtil.readToEnd(upstream)
-            } finally {
-                runCatching { upstream.close() }
-            }
-        }.getOrNull()
-        data = fetched?.takeIf { isValid(it) } ?: EMPTY_VTT
+        val translateFrom = dataSpec.uri.fragment?.takeIf { it.startsWith(TRANSLATE) }?.removePrefix(TRANSLATE)
+        val requestUri = dataSpec.uri.buildUpon().fragment(null).build()
+        data = if (translateFrom == null) {
+            fetch(dataSpec, requestUri)?.takeIf { isValid(it) } ?: EMPTY_VTT
+        } else {
+            // 1) tradução do YouTube; 2) se vier vazia, baixa a original e traduz aqui
+            fetch(dataSpec, requestUri)?.takeIf { isValid(it) && hasCues(it) }
+                ?: run {
+                    val original = requestUri.toString().replace(Regex("&tlang=[^&]*"), "")
+                    fetch(dataSpec, Uri.parse(original))?.takeIf { isValid(it) && hasCues(it) }
+                        ?.let { SubtitleTranslator.translateVtt(String(it), translateFrom)?.toByteArray() }
+                }
+                ?: EMPTY_VTT
+        }
         position = min(dataSpec.position.toInt(), data.size)
         transferStarted(dataSpec)
         return (data.size - position).toLong()
     }
+
+    private fun fetch(dataSpec: DataSpec, uri: Uri): ByteArray? = runCatching {
+        try {
+            upstream.open(dataSpec.buildUpon().setUri(uri).setPosition(0).setLength(C.LENGTH_UNSET.toLong()).build())
+            DataSourceUtil.readToEnd(upstream)
+        } finally {
+            runCatching { upstream.close() }
+        }
+    }.getOrNull()
+
+    private fun hasCues(bytes: ByteArray) = String(bytes).contains("-->")
 
     private fun isValid(bytes: ByteArray): Boolean {
         if (bytes.isEmpty()) return false
@@ -67,5 +83,8 @@ class SafeSubtitleDataSource(private val upstream: DataSource) : BaseDataSource(
 
     companion object {
         private val EMPTY_VTT = "WEBVTT\n\n".toByteArray()
+
+        /** Marcador no fim da URL (#tubo-translate=en) que liga a tradução. */
+        const val TRANSLATE = "tubo-translate="
     }
 }

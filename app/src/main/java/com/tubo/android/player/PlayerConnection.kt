@@ -192,6 +192,32 @@ class PlayerConnection(context: Context) {
         _controller.value?.pause()
     }
 
+    /** Pode oferecer "traduzir para português" no vídeo atual? */
+    fun canTranslate(): Boolean {
+        val r = _controller.value?.currentMediaItem?.mediaId?.let(PlaybackRegistry::resolved) ?: return false
+        return !r.isLocal && r.subtitles.none { it.language == "pt" && it.label.contains("traduzida") } &&
+            MediaResolver.translatedSubtitle(r.subtitles) != null
+    }
+
+    /** Acrescenta a legenda traduzida e já a seleciona (recarrega na mesma posição). */
+    fun addTranslatedSubtitle() {
+        val c = _controller.value ?: return
+        val item = c.currentMediaItem ?: return
+        val r = PlaybackRegistry.resolved(item.mediaId) ?: return
+        val translated = MediaResolver.translatedSubtitle(r.subtitles) ?: return
+        PlaybackRegistry.putResolved(r.copy(subtitles = listOf(translated) + r.subtitles))
+        val position = c.currentPosition
+        val playing = c.playWhenReady
+        c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setPreferredTextLanguage("pt")
+            .build()
+        c.setMediaItem(item, position)
+        c.prepare()
+        c.playWhenReady = playing
+    }
+
     /** null = desligar legendas. */
     fun selectSubtitle(option: SubtitleOption?) {
         val c = _controller.value ?: return
