@@ -2,28 +2,49 @@ package com.tubo.android.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,105 +52,411 @@ import coil3.compose.AsyncImage
 import com.tubo.android.data.ChannelItem
 import com.tubo.android.data.Library
 import com.tubo.android.data.ListItem
+import com.tubo.android.data.Settings
 import com.tubo.android.data.VideoItem
 import com.tubo.android.data.db.FeedVideo
+import com.tubo.android.data.db.HistoryEntry
+import com.tubo.android.data.db.LocalPlaylist
+import com.tubo.android.data.db.PlaylistEntry
+import com.tubo.android.ui.Screen
 import com.tubo.android.ui.components.EmptyMessage
+import com.tubo.android.ui.components.GroupAssignDialog
+import com.tubo.android.ui.components.ImportDialog
+import com.tubo.android.ui.components.MetroTitle
 import com.tubo.android.ui.components.PagedItemList
+import com.tubo.android.ui.components.TextInputDialog
+import com.tubo.android.ui.components.VideoRow
 import kotlinx.coroutines.launch
+
+/** Linha de "chips" para escolher um grupo (null = todos). */
+@Composable
+private fun GroupChips(selected: Long?, onSelect: (Long?) -> Unit, extra: (@Composable () -> Unit)? = null) {
+    val groups by Library.groups.collectAsState(initial = emptyList())
+    if (groups.isEmpty() && extra == null) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Chip("todos", selected == null) { onSelect(null) }
+        groups.forEach { g -> Chip(g.name, selected == g.id) { onSelect(g.id) } }
+        extra?.invoke()
+    }
+}
+
+@Composable
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
 
 /** "novidades": só vídeos dos canais inscritos, do mais novo para o mais antigo. */
 @Composable
 fun FeedPage(onOpenItem: (ListItem) -> Unit) {
     val feed by Library.feed.collectAsState(initial = null)
     val subs by Library.subscriptions.collectAsState(initial = null)
+    val members by Library.groupMembers.collectAsState(initial = emptyMap())
     val refreshing by Library.refreshing.collectAsState()
     val errors by Library.lastRefreshErrors.collectAsState()
     val scope = rememberCoroutineScope()
+    var group by rememberSaveable { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(Unit) { Library.refreshFeedIfStale() }
 
-    val items = remember(feed) { feed.orEmpty().map(FeedVideo::toItem) }
-
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = { scope.launch { Library.refreshFeed() } },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        when {
-            subs == null || feed == null -> Box(Modifier.fillMaxSize())
-            subs!!.isEmpty() -> EmptyMessage(
-                "sem inscrições ainda",
-                "Abra um canal e toque em \"inscrever-se\". Os vídeos novos aparecem aqui, em ordem de data, sem algoritmo.",
-            )
-            items.isEmpty() && !refreshing -> EmptyMessage("nada novo", "Puxe para baixo para atualizar.")
-            else -> PagedItemList(
-                items = items,
-                canLoadMore = false,
-                loadingMore = false,
-                onLoadMore = {},
-                onClick = onOpenItem,
-                header = if (errors > 0) {
-                    {
-                        item(key = "errors") {
-                            Text(
-                                "$errors canal(is) não puderam ser atualizados",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                } else null,
-            )
-        }
+    val items = remember(feed, group, members) {
+        val channels = group?.let { members[it].orEmpty() }
+        feed.orEmpty().filter { channels == null || it.channelUrl in channels }.map(FeedVideo::toItem)
     }
-}
 
-/** "inscrições": lista dos canais, salvos no celular. */
-@Composable
-fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
-    val subs by Library.subscriptions.collectAsState(initial = null)
-    when {
-        subs == null -> Box(Modifier.fillMaxSize())
-        subs!!.isEmpty() -> EmptyMessage("nenhum canal", "As inscrições ficam salvas só no celular, sem conta Google.")
-        else -> LazyColumn(Modifier.fillMaxSize()) {
-            items(subs!!, key = { it.url }) { sub ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenItem(ChannelItem(sub.url, sub.name, sub.avatar, -1, -1)) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    AsyncImage(
-                        model = sub.avatar,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                    )
-                    Text(
-                        sub.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    Column(Modifier.fillMaxSize()) {
+        GroupChips(group, { group = it })
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = { scope.launch { Library.refreshFeed() } },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                subs == null || feed == null -> Box(Modifier.fillMaxSize())
+                subs!!.isEmpty() -> EmptyMessage(
+                    "sem inscrições ainda",
+                    "Abra um canal e toque em \"inscrever-se\", ou importe suas inscrições do YouTube na aba inscrições.",
+                )
+                items.isEmpty() && !refreshing -> EmptyMessage("nada novo", "Puxe para baixo para atualizar.")
+                else -> PagedItemList(
+                    items = items,
+                    canLoadMore = false,
+                    loadingMore = false,
+                    onLoadMore = {},
+                    onClick = onOpenItem,
+                    header = if (errors > 0) {
+                        {
+                            item(key = "errors") {
+                                Text(
+                                    "$errors canal(is) não puderam ser atualizados",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    } else null,
+                )
             }
         }
     }
 }
 
+/** "inscrições": canais salvos no celular, grupos e importação. */
+@Composable
+fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
+    val subs by Library.subscriptions.collectAsState(initial = null)
+    val groups by Library.groups.collectAsState(initial = emptyList())
+    val members by Library.groupMembers.collectAsState(initial = emptyMap())
+    val scope = rememberCoroutineScope()
+    var group by rememberSaveable { mutableStateOf<Long?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var assigning by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editingGroup by remember { mutableStateOf(false) }
+
+    val shown = remember(subs, group, members) {
+        val channels = group?.let { members[it].orEmpty() }
+        subs.orEmpty().filter { channels == null || it.url in channels }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        GroupChips(group, { group = it }) {
+            if (group != null) Chip("editar grupo", false) { editingGroup = true }
+        }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TextButton(onClick = { importing = true }) { Text("importar do YouTube", color = MaterialTheme.colorScheme.primary) }
+        }
+        when {
+            subs == null -> Box(Modifier.fillMaxSize())
+            subs!!.isEmpty() -> EmptyMessage("nenhum canal", "As inscrições ficam salvas só no celular, sem conta Google.")
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                if (shown.isEmpty()) item { EmptyMessage("grupo vazio", "Toque e segure num canal para colocá-lo em grupos.") }
+                items(shown, key = { it.url }) { sub ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { onOpenItem(ChannelItem(sub.url, sub.name, sub.avatar, -1, -1)) },
+                                onLongClick = { assigning = sub.url to sub.name },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        AsyncImage(
+                            model = sub.avatar,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(sub.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val names = groups.filter { members[it.id]?.contains(sub.url) == true }.joinToString { it.name }
+                            if (names.isNotEmpty()) {
+                                Text(names, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (importing) ImportDialog(onDismiss = { importing = false })
+    assigning?.let { (url, name) -> GroupAssignDialog(url, name, onDismiss = { assigning = null }) }
+    if (editingGroup) {
+        val current = groups.firstOrNull { it.id == group }
+        if (current == null) {
+            editingGroup = false
+        } else {
+            GroupEditDialog(
+                name = current.name,
+                onDismiss = { editingGroup = false },
+                onRename = { scope.launch { Library.renameGroup(current.id, it) }; editingGroup = false },
+                onDelete = { scope.launch { Library.deleteGroup(current.id) }; group = null; editingGroup = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupEditDialog(name: String, onDismiss: () -> Unit, onRename: (String) -> Unit, onDelete: () -> Unit) {
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) {
+        TextInputDialog("renomear grupo", initial = name, onDismiss = onDismiss, onConfirm = onRename)
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(name) },
+        text = { Text("Apagar o grupo não cancela as inscrições.") },
+        confirmButton = { TextButton(onClick = { renaming = true }) { Text("renomear") } },
+        dismissButton = { TextButton(onClick = onDelete) { Text("apagar grupo") } },
+    )
+}
+
+/** "biblioteca": assistir depois, playlists locais e histórico. */
+@Composable
+fun LibraryPage(onOpen: (Screen) -> Unit) {
+    val playlists by Library.playlists.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var creating by remember { mutableStateOf(false) }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            LibraryTile(Icons.Filled.History, "histórico", null) { onOpen(Screen.History) }
+        }
+        items(playlists, key = { it.id }) { p ->
+            val icon = if (p.id == LocalPlaylist.WATCH_LATER_ID) Icons.Filled.WatchLater else null
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpen(Screen.LocalPlaylist(p.id)) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.width(120.dp).aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                    if (p.thumbnail != null) {
+                        AsyncImage(p.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    } else if (icon != null) {
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+                Column {
+                    Text(p.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                    Text("${p.count} vídeos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Text(
+                "+ nova playlist",
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(16.dp),
+            )
+        }
+        item {
+            Text(
+                "Dica: toque e segure em qualquer vídeo para salvar em \"assistir depois\" ou numa playlist.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+
+    if (creating) {
+        TextInputDialog("nova playlist", confirmLabel = "criar", onDismiss = { creating = false }) {
+            creating = false
+            scope.launch { Library.createPlaylist(it) }
+        }
+    }
+}
+
+@Composable
+private fun LibraryTile(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        Column {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun BackHeader(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "voltar", tint = MaterialTheme.colorScheme.onBackground)
+        }
+        MetroTitle("tubo", Modifier.weight(1f))
+        actions()
+    }
+    Text(
+        title.lowercase(),
+        style = MaterialTheme.typography.displayMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+}
+
+@Composable
+fun LocalPlaylistScreen(id: Long, onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
+    val playlistFlow = remember(id) { Library.playlist(id) }
+    val itemsFlow = remember(id) { Library.playlistItems(id) }
+    val playlist by playlistFlow.collectAsState(initial = null)
+    val items by itemsFlow.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val isWatchLater = id == LocalPlaylist.WATCH_LATER_ID
+
+    Column(Modifier.fillMaxSize()) {
+        BackHeader(playlist?.name ?: "", onBack) {
+            if (!isWatchLater) {
+                IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, "renomear", tint = MaterialTheme.colorScheme.onBackground) }
+            }
+            IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, "apagar", tint = MaterialTheme.colorScheme.onBackground) }
+        }
+        if (items.isEmpty()) {
+            EmptyMessage("vazia", "Toque e segure num vídeo para adicionar aqui.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(items, key = { it.url }) { e ->
+                    VideoRow(
+                        e.toItem(),
+                        onClick = { onOpenItem(e.toItem()) },
+                        trailing = {
+                            IconButton(onClick = { scope.launch { Library.removeFromPlaylist(id, e.url) } }) {
+                                Icon(Icons.Filled.Close, "remover", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (renaming) {
+        TextInputDialog("renomear playlist", initial = playlist?.name.orEmpty(), onDismiss = { renaming = false }) {
+            renaming = false
+            scope.launch { Library.renamePlaylist(id, it) }
+        }
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(if (isWatchLater) "esvaziar \"assistir depois\"?" else "apagar playlist?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = false
+                    scope.launch { Library.deletePlaylist(id) }
+                    if (!isWatchLater) onBack()
+                }) { Text(if (isWatchLater) "esvaziar" else "apagar") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("cancelar") } },
+        )
+    }
+}
+
+@Composable
+fun HistoryScreen(onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
+    val history by Library.history.collectAsState(initial = emptyList())
+    val paused by Settings.pauseHistory.collectAsState()
+    val scope = rememberCoroutineScope()
+    var clearing by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        BackHeader("histórico", onBack) {
+            IconButton(onClick = { clearing = true }) { Icon(Icons.Filled.Delete, "apagar histórico", tint = MaterialTheme.colorScheme.onBackground) }
+        }
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (paused) "histórico pausado" else "salvo só no celular",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { Settings.setPauseHistory(!paused) }) {
+                Text(if (paused) "retomar" else "pausar", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (history.isEmpty()) {
+            EmptyMessage("nada por aqui")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(history, key = { it.url }) { h ->
+                    VideoRow(
+                        h.toItem(),
+                        onClick = { onOpenItem(h.toItem()) },
+                        trailing = {
+                            IconButton(onClick = { scope.launch { Library.removeFromHistory(h.url) } }) {
+                                Icon(Icons.Filled.Close, "remover", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (clearing) {
+        AlertDialog(
+            onDismissRequest = { clearing = false },
+            title = { Text("apagar todo o histórico?") },
+            confirmButton = { TextButton(onClick = { clearing = false; scope.launch { Library.clearHistory() } }) { Text("apagar") } },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text("cancelar") } },
+        )
+    }
+}
+
 private fun FeedVideo.toItem() = VideoItem(
-    url = url,
-    title = title,
-    thumbnail = thumbnail,
-    channelName = channelName,
-    channelUrl = channelUrl,
-    durationSeconds = durationSeconds,
-    viewCount = viewCount,
-    uploadedText = uploadedText,
-    isLive = isLive,
-    isShort = isShort,
+    url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = channelUrl,
+    durationSeconds = durationSeconds, viewCount = viewCount, uploadedText = uploadedText, isLive = isLive, isShort = isShort,
+)
+
+private fun PlaylistEntry.toItem() = VideoItem(
+    url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = null,
+    durationSeconds = durationSeconds, viewCount = -1, uploadedText = null, isLive = false, isShort = false,
+)
+
+private fun HistoryEntry.toItem() = VideoItem(
+    url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = null,
+    durationSeconds = durationSeconds, viewCount = -1, uploadedText = null, isLive = false, isShort = false,
 )

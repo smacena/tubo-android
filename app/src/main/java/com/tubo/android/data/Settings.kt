@@ -56,6 +56,9 @@ object Settings {
     private fun defaultSponsorCategories() =
         SponsorBlock.CATEGORIES.filter { it.defaultOn }.map { it.key }.toSet()
 
+    private val _pauseHistory = MutableStateFlow(false)
+    val pauseHistory: StateFlow<Boolean> = _pauseHistory.asStateFlow()
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("tubo", Context.MODE_PRIVATE)
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -65,9 +68,12 @@ object Settings {
         _darkTheme.value = prefs.getBoolean("dark_theme", true)
         _accent.value = prefs.getLong("accent", ACCENTS.first())
         _hideShorts.value = prefs.getBoolean("hide_shorts", true)
+        _pauseHistory.value = prefs.getBoolean("pause_history", false)
         _sponsorCategories.value = prefs.getStringSet("sponsor_categories", null)?.toSet()
             ?: defaultSponsorCategories()
     }
+
+    fun setPauseHistory(on: Boolean) { _pauseHistory.value = on; prefs.edit().putBoolean("pause_history", on).apply() }
 
     fun setHideShorts(on: Boolean) { _hideShorts.value = on; prefs.edit().putBoolean("hide_shorts", on).apply() }
 

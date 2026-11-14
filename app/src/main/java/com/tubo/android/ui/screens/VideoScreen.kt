@@ -28,6 +28,9 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -70,7 +73,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.tubo.android.data.Comment
 import com.tubo.android.data.LinkResolver
+import com.tubo.android.data.Library
 import com.tubo.android.data.ListItem
+import com.tubo.android.data.db.LocalPlaylist
+import com.tubo.android.data.toVideoItem
 import com.tubo.android.data.Settings
 import com.tubo.android.data.VideoItem
 import com.tubo.android.data.VideoDetails
@@ -83,6 +89,7 @@ import com.tubo.android.ui.Format
 import com.tubo.android.ui.Screen
 import com.tubo.android.ui.components.ErrorMessage
 import com.tubo.android.ui.components.ListItemRow
+import com.tubo.android.ui.components.LocalVideoMenu
 import com.tubo.android.ui.components.Loading
 import com.tubo.android.ui.components.PivotHeaders
 import com.tubo.android.ui.components.SubscribeButton
@@ -251,6 +258,11 @@ private fun VideoDetailsList(
     val listState = rememberLazyListState()
     val isCurrent = playerState.mediaId == details.url
     val hideShorts by Settings.hideShorts.collectAsState()
+    val scope = rememberCoroutineScope()
+    val videoMenu = LocalVideoMenu.current
+    val containingFlow = remember(details.url) { Library.playlistsContaining(details.url) }
+    val containing by containingFlow.collectAsState(initial = emptyList())
+    val inWatchLater = LocalPlaylist.WATCH_LATER_ID in containing
 
     // Comentários: carrega a primeira página ao abrir a aba e mais ao chegar no fim
     val nearEnd by remember {
@@ -315,6 +327,16 @@ private fun VideoDetailsList(
                 if (playerState.subtitles.isNotEmpty()) {
                     ActionTile(Icons.Filled.Subtitles, playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas") { dialog = "subs" }
                 }
+                ActionTile(
+                    if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                    if (inWatchLater) "na lista" else "depois",
+                ) {
+                    scope.launch {
+                        if (inWatchLater) Library.removeFromPlaylist(LocalPlaylist.WATCH_LATER_ID, details.url)
+                        else Library.addToPlaylist(LocalPlaylist.WATCH_LATER_ID, details.toVideoItem())
+                    }
+                }
+                ActionTile(Icons.AutoMirrored.Filled.PlaylistAdd, "salvar") { videoMenu(details.toVideoItem()) }
                 ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
                 ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
                 ActionTile(Icons.Filled.Share, "compartilhar") {

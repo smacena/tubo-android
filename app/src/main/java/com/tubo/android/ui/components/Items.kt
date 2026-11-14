@@ -2,6 +2,7 @@ package com.tubo.android.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,18 +49,19 @@ import com.tubo.android.ui.Format
 @Composable
 fun ListItemRow(item: ListItem, onClick: (ListItem) -> Unit) {
     when (item) {
-        is VideoItem -> VideoRow(item) { onClick(item) }
+        is VideoItem -> VideoRow(item, onClick = { onClick(item) })
         is ChannelItem -> ChannelRow(item) { onClick(item) }
         is PlaylistItem -> PlaylistRow(item) { onClick(item) }
     }
 }
 
 @Composable
-fun VideoRow(item: VideoItem, onClick: () -> Unit) {
+fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    val menu = LocalVideoMenu.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = { menu(item) })
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -119,6 +121,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit) {
                 maxLines = 1,
             )
         }
+        trailing?.invoke()
     }
 }
 

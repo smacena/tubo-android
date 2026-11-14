@@ -1,10 +1,13 @@
 package com.tubo.android.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -46,6 +49,51 @@ data class WatchProgress(
     val updatedAt: Long,
 )
 
+/** Grupo de inscrições (ex.: Notícias, Música), cada um com seu feed. */
+@Entity(tableName = "channel_groups")
+data class ChannelGroup(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val position: Int = 0,
+)
+
+@Entity(tableName = "group_members", primaryKeys = ["groupId", "channelUrl"], indices = [Index("channelUrl")])
+data class GroupMember(val groupId: Long, val channelUrl: String)
+
+/** Playlist local. A de id [WATCH_LATER_ID] é o "assistir depois". */
+@Entity(tableName = "local_playlists")
+data class LocalPlaylist(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+) {
+    companion object { const val WATCH_LATER_ID = 1L }
+}
+
+@Entity(tableName = "playlist_items", primaryKeys = ["playlistId", "url"])
+data class PlaylistEntry(
+    val playlistId: Long,
+    val url: String,
+    val title: String,
+    val thumbnail: String?,
+    val channelName: String?,
+    val durationSeconds: Long,
+    val addedAt: Long,
+)
+
+@Entity(tableName = "history", indices = [Index("watchedAt")])
+data class HistoryEntry(
+    @PrimaryKey val url: String,
+    val title: String,
+    val thumbnail: String?,
+    val channelName: String?,
+    val durationSeconds: Long,
+    val watchedAt: Long,
+)
+
+/** Playlist com a contagem de vídeos e a capa (miniatura do mais recente). */
+data class PlaylistSummary(val id: Long, val name: String, val count: Int, val thumbnail: String?)
+
 @Dao
 interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions ORDER BY name COLLATE NOCASE")
@@ -60,11 +108,133 @@ interface SubscriptionDao {
     @Upsert
     suspend fun upsert(subscription: Subscription)
 
+    @Upsert
+    suspend fun upsertAll(subscriptions: List<Subscription>)
+
     @Query("DELETE FROM subscriptions WHERE url = :url")
     suspend fun delete(url: String)
 
     @Query("UPDATE subscriptions SET lastRefreshed = :time WHERE url = :url")
     suspend fun markRefreshed(url: String, time: Long)
+
+    @Query("UPDATE subscriptions SET avatar = :avatar WHERE url = :url")
+    suspend fun setAvatar(url: String, avatar: String)
+}
+
+@Dao
+interface GroupDao {
+    @Query("SELECT * FROM channel_groups ORDER BY position, name COLLATE NOCASE")
+    fun observeGroups(): Flow<List<ChannelGroup>>
+
+    @Query("SELECT * FROM channel_groups")
+    suspend fun allGroups(): List<ChannelGroup>
+
+    @Query("SELECT * FROM group_members")
+    fun observeMembers(): Flow<List<GroupMember>>
+
+    @Query("SELECT * FROM group_members")
+    suspend fun allMembers(): List<GroupMember>
+
+    @Insert
+    suspend fun insertGroup(group: ChannelGroup): Long
+
+    @Query("UPDATE channel_groups SET name = :name WHERE id = :id")
+    suspend fun renameGroup(id: Long, name: String)
+
+    @Upsert
+    suspend fun upsertGroups(groups: List<ChannelGroup>)
+
+    @Upsert
+    suspend fun addMembers(members: List<GroupMember>)
+
+    @Query("DELETE FROM channel_groups WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("DELETE FROM group_members WHERE groupId = :id")
+    suspend fun deleteMembersOf(id: Long)
+
+    @Upsert
+    suspend fun addMember(member: GroupMember)
+
+    @Query("DELETE FROM group_members WHERE groupId = :groupId AND channelUrl = :channelUrl")
+    suspend fun removeMember(groupId: Long, channelUrl: String)
+
+    @Query("DELETE FROM group_members WHERE channelUrl = :channelUrl")
+    suspend fun removeChannel(channelUrl: String)
+}
+
+@Dao
+interface PlaylistDao {
+    @Query(
+        """SELECT p.id, p.name, COUNT(i.url) AS count,
+           (SELECT thumbnail FROM playlist_items WHERE playlistId = p.id ORDER BY addedAt DESC LIMIT 1) AS thumbnail
+           FROM local_playlists p LEFT JOIN playlist_items i ON i.playlistId = p.id
+           GROUP BY p.id ORDER BY p.id = 1 DESC, p.createdAt DESC""",
+    )
+    fun observeSummaries(): Flow<List<PlaylistSummary>>
+
+    @Query("SELECT * FROM local_playlists")
+    suspend fun allPlaylists(): List<LocalPlaylist>
+
+    @Query("SELECT * FROM local_playlists WHERE id = :id")
+    fun observePlaylist(id: Long): Flow<LocalPlaylist?>
+
+    @Query("SELECT * FROM playlist_items WHERE playlistId = :id ORDER BY addedAt DESC")
+    fun observeItems(id: Long): Flow<List<PlaylistEntry>>
+
+    @Query("SELECT * FROM playlist_items")
+    suspend fun allItems(): List<PlaylistEntry>
+
+    @Query("SELECT playlistId FROM playlist_items WHERE url = :url")
+    fun observePlaylistsContaining(url: String): Flow<List<Long>>
+
+    @Insert
+    suspend fun insertPlaylist(playlist: LocalPlaylist): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(playlist: LocalPlaylist)
+
+    @Query("UPDATE local_playlists SET name = :name WHERE id = :id")
+    suspend fun renamePlaylist(id: Long, name: String)
+
+    @Upsert
+    suspend fun upsertPlaylists(playlists: List<LocalPlaylist>)
+
+    @Query("DELETE FROM local_playlists WHERE id = :id")
+    suspend fun deletePlaylist(id: Long)
+
+    @Query("DELETE FROM playlist_items WHERE playlistId = :id")
+    suspend fun clearPlaylist(id: Long)
+
+    @Upsert
+    suspend fun addItem(item: PlaylistEntry)
+
+    @Upsert
+    suspend fun addItems(items: List<PlaylistEntry>)
+
+    @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId AND url = :url")
+    suspend fun removeItem(playlistId: Long, url: String)
+}
+
+@Dao
+interface HistoryDao {
+    @Query("SELECT * FROM history ORDER BY watchedAt DESC LIMIT 1000")
+    fun observe(): Flow<List<HistoryEntry>>
+
+    @Query("SELECT * FROM history")
+    suspend fun all(): List<HistoryEntry>
+
+    @Upsert
+    suspend fun upsert(entry: HistoryEntry)
+
+    @Upsert
+    suspend fun upsertAll(entries: List<HistoryEntry>)
+
+    @Query("DELETE FROM history WHERE url = :url")
+    suspend fun delete(url: String)
+
+    @Query("DELETE FROM history")
+    suspend fun clear()
 }
 
 @Dao
@@ -92,17 +262,31 @@ interface ProgressDao {
 
     @Upsert
     suspend fun upsert(progress: WatchProgress)
+
+    @Query("SELECT * FROM progress")
+    suspend fun all(): List<WatchProgress>
+
+    @Upsert
+    suspend fun upsertAll(list: List<WatchProgress>)
 }
 
 @Database(
-    entities = [Subscription::class, FeedVideo::class, WatchProgress::class],
-    version = 1,
+    entities = [
+        Subscription::class, FeedVideo::class, WatchProgress::class,
+        ChannelGroup::class, GroupMember::class, LocalPlaylist::class, PlaylistEntry::class, HistoryEntry::class,
+    ],
+    version = 2,
     exportSchema = true,
+    // Atualiza o banco de quem já tem o app sem apagar nada
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class TuboDatabase : RoomDatabase() {
     abstract fun subscriptions(): SubscriptionDao
     abstract fun feed(): FeedDao
     abstract fun progress(): ProgressDao
+    abstract fun groups(): GroupDao
+    abstract fun playlists(): PlaylistDao
+    abstract fun history(): HistoryDao
 
     companion object {
         @Volatile private var instance: TuboDatabase? = null

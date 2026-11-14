@@ -15,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -24,7 +27,11 @@ import com.tubo.android.data.ListItem
 import com.tubo.android.data.PlaylistItem
 import com.tubo.android.data.VideoItem
 import com.tubo.android.player.PlayerConnection
+import com.tubo.android.ui.components.LocalVideoMenu
 import com.tubo.android.ui.components.MiniPlayer
+import com.tubo.android.ui.components.VideoMenuDialog
+import com.tubo.android.ui.screens.HistoryScreen
+import com.tubo.android.ui.screens.LocalPlaylistScreen
 import com.tubo.android.ui.screens.ChannelScreen
 import com.tubo.android.ui.screens.HomeScreen
 import com.tubo.android.ui.screens.PlaylistScreen
@@ -47,6 +54,7 @@ fun AppRoot(
     actions: ActivityActions,
 ) {
     val entry = navigator.current
+    var menuVideo by remember { mutableStateOf<VideoItem?>(null) }
     val saveableState = rememberSaveableStateHolder()
     val playerState by connection.state.collectAsState()
 
@@ -71,11 +79,15 @@ fun AppRoot(
     ) {
         Box(Modifier.weight(1f)) {
             saveableState.SaveableStateProvider(entry.key) {
-                CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides entry,
+                    LocalVideoMenu provides { menuVideo = it },
+                ) {
                     when (val screen = entry.screen) {
                         Screen.Home -> HomeScreen(
                             onOpenItem = openItem,
                             onOpenSettings = { navigator.open(Screen.Settings) },
+                            onOpen = navigator::open,
                             onOpenLink = { text ->
                                 val s = LinkResolver.extractUrl(text)?.let(LinkResolver::screenFor)
                                 if (s != null) navigator.open(s)
@@ -83,6 +95,8 @@ fun AppRoot(
                             },
                         )
                         Screen.Settings -> SettingsScreen(onBack = { navigator.back() })
+                        Screen.History -> HistoryScreen(onBack = { navigator.back() }, onOpenItem = openItem)
+                        is Screen.LocalPlaylist -> LocalPlaylistScreen(screen.id, onBack = { navigator.back() }, onOpenItem = openItem)
                         is Screen.Channel -> ChannelScreen(screen.url, onBack = { navigator.back() }, onOpenItem = openItem)
                         is Screen.Playlist -> PlaylistScreen(screen.url, onBack = { navigator.back() }, onOpenItem = openItem)
                         is Screen.Video -> VideoScreen(
@@ -101,6 +115,8 @@ fun AppRoot(
                 }
             }
         }
+
+        menuVideo?.let { VideoMenuDialog(it, onDismiss = { menuVideo = null }) }
 
         val current = entry.screen
         val showMini = !immersive && playerState.mediaId != null &&

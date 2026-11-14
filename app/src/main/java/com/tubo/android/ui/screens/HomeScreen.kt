@@ -148,9 +148,10 @@ class SearchViewModel : ViewModel() {
 fun HomeScreen(
     onOpenItem: (ListItem) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpen: (com.tubo.android.ui.Screen) -> Unit,
     onOpenLink: (String) -> Boolean,
 ) {
-    val pages = listOf("novidades", "inscrições", "busca")
+    val pages = listOf("novidades", "inscrições", "biblioteca", "busca")
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
 
@@ -162,7 +163,7 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
-            IconButton(onClick = { scope.launch { pager.animateScrollToPage(2) } }) {
+            IconButton(onClick = { scope.launch { pager.animateScrollToPage(3) } }) {
                 Icon(Icons.Filled.Search, contentDescription = "buscar", tint = MaterialTheme.colorScheme.onBackground)
             }
             IconButton(onClick = onOpenSettings) {
@@ -178,6 +179,7 @@ fun HomeScreen(
             when (page) {
                 0 -> FeedPage(onOpenItem)
                 1 -> SubscriptionsPage(onOpenItem)
+                2 -> LibraryPage(onOpen)
                 else -> SearchPage(onOpenItem, onOpenLink)
             }
         }

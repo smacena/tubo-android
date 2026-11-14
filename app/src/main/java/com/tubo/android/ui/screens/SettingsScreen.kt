@@ -34,7 +34,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.tubo.android.BuildConfig
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.tubo.android.data.Backup
+import com.tubo.android.data.Library
 import com.tubo.android.data.Settings
+import com.tubo.android.ui.components.ImportDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.tubo.android.data.SponsorBlock
 import com.tubo.android.ui.components.MetroTitle
 
@@ -49,6 +61,37 @@ fun SettingsScreen(onBack: () -> Unit) {
     val hideShorts by Settings.hideShorts.collectAsState()
     val sponsorCats by Settings.sponsorCategories.collectAsState()
     var dialog by remember { mutableStateOf<String?>(null) }
+    val pauseHistory by Settings.pauseHistory.collectAsState()
+    var confirmClear by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupMessage = runCatching {
+                val json = Backup.export()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(json) }
+                }
+                "backup salvo"
+            }.getOrElse { "erro ao salvar: ${it.localizedMessage}" }
+        }
+    }
+    val restorer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupMessage = runCatching {
+                val json = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+                }
+                val s = Backup.restore(json)
+                "restaurado: ${s.subscriptions} inscrições, ${s.playlists} playlists, ${s.history} vídeos no histórico"
+            }.getOrElse { "erro ao restaurar: ${it.localizedMessage}" }
+        }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -83,6 +126,22 @@ fun SettingsScreen(onBack: () -> Unit) {
             SwitchRow(cat.label, null, cat.key in sponsorCats) { Settings.setSponsorCategory(cat.key, it) }
         }
 
+        Section("histórico")
+        SwitchRow("pausar histórico", "Os vídeos assistidos deixam de ser registrados", pauseHistory, Settings::setPauseHistory)
+        SettingRow("apagar histórico", "remove tudo do histórico") { confirmClear = true }
+
+        Section("dados")
+        SettingRow("importar inscrições do YouTube", "Google Takeout (subscriptions.csv) ou lista colada") { importing = true }
+        SettingRow("fazer backup", "inscrições, grupos, playlists, histórico e ajustes num arquivo") {
+            exporter.launch("tubo-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()) + ".json")
+        }
+        SettingRow("restaurar backup", "junta com o que já está no app, sem apagar nada") {
+            restorer.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+        }
+        backupMessage?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+
         Section("aparência")
         SwitchRow("tema escuro", null, dark, Settings::setDarkTheme)
         Text(
@@ -115,6 +174,16 @@ fun SettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         Box(Modifier.padding(bottom = 32.dp))
+    }
+
+    if (importing) ImportDialog(onDismiss = { importing = false })
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("apagar todo o histórico?") },
+            confirmButton = { TextButton(onClick = { confirmClear = false; scope.launch { Library.clearHistory() } }) { Text("apagar") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("cancelar") } },
+        )
     }
 
     when (dialog) {

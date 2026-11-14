@@ -1,7 +1,13 @@
 package com.tubo.android.data
 
 import android.content.Context
+import com.tubo.android.data.db.ChannelGroup
 import com.tubo.android.data.db.FeedVideo
+import com.tubo.android.data.db.GroupMember
+import com.tubo.android.data.db.HistoryEntry
+import com.tubo.android.data.db.LocalPlaylist
+import com.tubo.android.data.db.PlaylistEntry
+import com.tubo.android.data.db.PlaylistSummary
 import com.tubo.android.data.db.Subscription
 import com.tubo.android.data.db.TuboDatabase
 import com.tubo.android.data.db.WatchProgress
@@ -32,7 +38,14 @@ object Library {
 
     fun init(context: Context) {
         db = TuboDatabase.get(context)
+        scope.launch {
+            db.playlists().insertIfMissing(
+                LocalPlaylist(LocalPlaylist.WATCH_LATER_ID, "assistir depois", 0),
+            )
+        }
     }
+
+    internal val database: TuboDatabase get() = db
 
     // ---------- Inscrições ----------
 
@@ -49,7 +62,83 @@ object Library {
     suspend fun unsubscribe(channelUrl: String) {
         db.subscriptions().delete(channelUrl)
         db.feed().deleteChannel(channelUrl)
+        db.groups().removeChannel(channelUrl)
     }
+
+    /**
+     * Adiciona várias inscrições de uma vez (importação). Canais já inscritos são
+     * ignorados. Depois atualiza o feed em segundo plano. Retorna quantos foram adicionados.
+     */
+    suspend fun addSubscriptions(channels: List<Pair<String, String>>): Int {
+        val existing = db.subscriptions().all().map { it.url }.toSet()
+        val now = System.currentTimeMillis()
+        val new = channels.distinctBy { it.first }.filter { it.first !in existing }
+            .map { (url, name) -> Subscription(url, name, null, now) }
+        db.subscriptions().upsertAll(new)
+        if (new.isNotEmpty()) scope.launch { refreshFeed() }
+        return new.size
+    }
+
+    // ---------- Grupos ----------
+
+    val groups: Flow<List<ChannelGroup>> get() = db.groups().observeGroups()
+
+    /** Canais de cada grupo: id do grupo → URLs dos canais. */
+    val groupMembers: Flow<Map<Long, Set<String>>>
+        get() = db.groups().observeMembers().map { list ->
+            list.groupBy { it.groupId }.mapValues { (_, v) -> v.map { it.channelUrl }.toSet() }
+        }
+
+    suspend fun createGroup(name: String): Long = db.groups().insertGroup(ChannelGroup(name = name.trim()))
+    suspend fun renameGroup(id: Long, name: String) = db.groups().renameGroup(id, name.trim())
+    suspend fun deleteGroup(id: Long) {
+        db.groups().deleteMembersOf(id)
+        db.groups().deleteGroup(id)
+    }
+    suspend fun setInGroup(groupId: Long, channelUrl: String, inGroup: Boolean) {
+        if (inGroup) db.groups().addMember(GroupMember(groupId, channelUrl))
+        else db.groups().removeMember(groupId, channelUrl)
+    }
+
+    // ---------- Playlists locais e "assistir depois" ----------
+
+    val playlists: Flow<List<PlaylistSummary>> get() = db.playlists().observeSummaries()
+    fun playlist(id: Long): Flow<LocalPlaylist?> = db.playlists().observePlaylist(id)
+    fun playlistItems(id: Long): Flow<List<PlaylistEntry>> = db.playlists().observeItems(id)
+    fun playlistsContaining(url: String): Flow<List<Long>> = db.playlists().observePlaylistsContaining(url)
+
+    suspend fun createPlaylist(name: String): Long =
+        db.playlists().insertPlaylist(LocalPlaylist(name = name.trim(), createdAt = System.currentTimeMillis()))
+    suspend fun renamePlaylist(id: Long, name: String) = db.playlists().renamePlaylist(id, name.trim())
+    suspend fun deletePlaylist(id: Long) {
+        db.playlists().clearPlaylist(id)
+        if (id != LocalPlaylist.WATCH_LATER_ID) db.playlists().deletePlaylist(id)
+    }
+
+    suspend fun addToPlaylist(playlistId: Long, video: VideoItem) {
+        db.playlists().addItem(
+            PlaylistEntry(
+                playlistId, video.url, video.title, video.thumbnail, video.channelName,
+                video.durationSeconds, System.currentTimeMillis(),
+            ),
+        )
+    }
+    suspend fun removeFromPlaylist(playlistId: Long, url: String) = db.playlists().removeItem(playlistId, url)
+
+    // ---------- Histórico ----------
+
+    val history: Flow<List<HistoryEntry>> get() = db.history().observe()
+
+    fun recordHistory(video: VideoItem) {
+        if (Settings.pauseHistory.value) return
+        scope.launch {
+            db.history().upsert(
+                HistoryEntry(video.url, video.title, video.thumbnail, video.channelName, video.durationSeconds, System.currentTimeMillis()),
+            )
+        }
+    }
+    suspend fun removeFromHistory(url: String) = db.history().delete(url)
+    suspend fun clearHistory() = db.history().clear()
 
     // ---------- Feed cronológico ----------
 
@@ -93,6 +182,11 @@ object Library {
     }
 
     private suspend fun refreshChannel(sub: Subscription) {
+        // Canais importados chegam sem foto: busca uma vez
+        if (sub.avatar == null) {
+            runCatching { YouTubeRepository.channelAvatar(sub.url) }.getOrNull()
+                ?.let { db.subscriptions().setAvatar(sub.url, it) }
+        }
         val videos = YouTubeRepository.channelLatestVideos(sub.url)
         val now = System.currentTimeMillis()
         db.feed().upsert(

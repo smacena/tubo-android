@@ -16,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.tubo.android.data.Settings
 import com.tubo.android.data.VideoDetails
+import com.tubo.android.data.toVideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -83,6 +84,7 @@ class PlayerConnection(context: Context) {
         val start = if (startPositionMs > 0 || details.isLive) startPositionMs
         else com.tubo.android.data.Library.resumePosition(details.url)
         _state.value = _state.value.copy(error = null)
+        com.tubo.android.data.Library.recordHistory(details.toVideoItem())
         c.setMediaItem(mediaItemFor(details, resolved), start)
         c.prepare()
         c.play()

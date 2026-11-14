@@ -31,6 +31,14 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - **Sem Shorts**: esconde Shorts em todo o app (pode desligar nos ajustes)
 - **Retomar de onde parou**, com barrinha de progresso nas miniaturas
 
+## Etapa 3
+
+- **Grupos de inscrições** (toque e segure num canal), cada um com seu feed em novidades
+- **Assistir depois** e **playlists locais** (toque e segure num vídeo, ou "depois"/"salvar" na página do vídeo)
+- **Histórico** local, com opção de pausar ou apagar
+- **Importar inscrições** do Google Takeout (`subscriptions.csv`) ou colando uma lista de canais
+- **Backup e restauração** de tudo num arquivo (ajustes → dados)
+
 As próximas etapas estão na especificação.
 
 > **Links do YouTube no Android 12 ou mais novo:** o "Compartilhar → Tubo" funciona direto. Para

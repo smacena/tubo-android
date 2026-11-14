@@ -121,6 +121,16 @@ object YouTubeRepository {
         )
     }
 
+    suspend fun channelAvatar(url: String): String? = io {
+        ChannelInfo.getInfo(yt, url).avatars.best(small = true)
+    }
+
+    /** Resolve qualquer link de canal (@nome, /c/, /user/) para URL canônica + nome. */
+    suspend fun resolveChannel(url: String): Pair<String, String> = io {
+        val info = ChannelInfo.getInfo(yt, url)
+        info.url to info.name
+    }
+
     suspend fun channelMore(tab: ListLinkHandler, page: Page): ItemsPage<ListItem> = io {
         val result = ChannelTabInfo.getMoreItems(yt, tab, page)
         ItemsPage(result.items.mapNotNull(::toListItem), result.nextPage)

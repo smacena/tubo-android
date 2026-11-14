@@ -95,6 +95,12 @@ data class PlaylistDetails(
     val videos: ItemsPage<ListItem>,
 )
 
+fun VideoDetails.toVideoItem() = VideoItem(
+    url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = channelUrl,
+    durationSeconds = durationSeconds, viewCount = viewCount, uploadedText = uploadedText,
+    isLive = isLive, isShort = false,
+)
+
 enum class SearchFilter(val label: String) {
     VIDEOS("vídeos"),
     CHANNELS("canais"),
