@@ -56,6 +56,12 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - **Aviso de atualização**: o app confere o GitHub uma vez por dia e instala a versão nova
   (repositório público, ou chave de leitura nos ajustes se for privado)
 
+## Transmitir para a TV
+
+- **Chromecast / Google TV**: até 1080p. O celular serve de ponte na rede Wi-Fi (junta vídeo e áudio num manifesto DASH)
+- **Smart TV (DLNA)**: arquivo único. Usa o download se houver; senão a versão com áudio junto do YouTube (geralmente 360p)
+- Barra de controle no rodapé (tocar/pausar, avançar, parar); ao parar, continua no celular
+
 As próximas etapas estão na especificação.
 
 > **Links do YouTube no Android 12 ou mais novo:** o "Compartilhar → Tubo" funciona direto. Para

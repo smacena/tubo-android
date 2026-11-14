@@ -43,3 +43,6 @@
 -keep class com.google.android.gms.internal.mlkit_language_id_common.** { *; }
 -keep class com.google.android.gms.internal.mlkit_translate_common.** { *; }
 -dontwarn com.google.mlkit.**
+
+# Google Cast: a classe de opções é indicada só pelo nome no manifesto
+-keep class com.tubo.android.cast.CastOptionsProvider { *; }

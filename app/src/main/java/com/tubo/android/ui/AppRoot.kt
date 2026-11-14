@@ -123,8 +123,16 @@ fun AppRoot(
         menuVideo?.let { VideoMenuDialog(it, onDismiss = { menuVideo = null }) }
         com.tubo.android.ui.components.UpdateDialog()
 
+        val casting by com.tubo.android.cast.CastController.state.collectAsState()
+        if (!immersive) {
+            com.tubo.android.ui.components.CastBar(onStop = { pos ->
+                // Continua no celular de onde a TV parou (pausado)
+                if (pos > 0 && playerState.mediaId != null) connection.seekTo(pos)
+            })
+        }
+
         val current = entry.screen
-        val showMini = !immersive && playerState.mediaId != null &&
+        val showMini = !immersive && casting == null && playerState.mediaId != null &&
             !(current is Screen.Video && current.url == playerState.mediaId)
         AnimatedVisibility(showMini, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             MiniPlayer(

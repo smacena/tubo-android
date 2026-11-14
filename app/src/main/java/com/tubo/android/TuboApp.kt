@@ -20,6 +20,7 @@ class TuboApp : Application(), SingletonImageLoader.Factory {
         CrashReporter.install(this)
         Settings.init(this)
         com.tubo.android.data.Library.init(this)
+        com.tubo.android.cast.CastController.init(this)
         NewPipe.init(
             NewPipeDownloader(Http.client),
             Localization("pt", "BR"),

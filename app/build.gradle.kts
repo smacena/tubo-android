@@ -111,6 +111,8 @@ dependencies {
 
     implementation(libs.work.runtime)
     implementation(libs.mlkit.translate)
+    implementation(libs.cast.framework)
+    implementation(libs.mediarouter)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

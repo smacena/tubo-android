@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -423,6 +424,7 @@ private fun VideoDetailsList(
                         else -> "na fila"
                     },
                 ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
+                ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
                 ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
                 ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
                 ActionTile(Icons.Filled.Share, "compartilhar") {
@@ -610,6 +612,12 @@ private fun VideoDetailsList(
                 }) { Text(if (download?.isDone == true) "apagar download" else "cancelar") }
             },
         )
+        "cast" -> com.tubo.android.ui.components.CastDialog(onDismiss = { dialog = null }) { target ->
+            dialog = null
+            val pos = connection.controller.value?.currentPosition ?: 0
+            connection.pause()
+            com.tubo.android.cast.CastController.start(context, target, details, pos)
+        }
         "sleep" -> ChoiceDialog(
             title = "timer para dormir",
             options = listOf("desligado" to 0, "15 min" to 15, "30 min" to 30, "45 min" to 45, "1 hora" to 60, "1h30" to 90),
