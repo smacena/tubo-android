@@ -110,6 +110,7 @@ dependencies {
     implementation(libs.media3.ui)
 
     implementation(libs.work.runtime)
+    implementation(libs.mlkit.translate)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

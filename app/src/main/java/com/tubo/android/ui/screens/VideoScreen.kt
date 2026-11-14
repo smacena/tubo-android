@@ -392,7 +392,7 @@ private fun VideoDetailsList(
                 if (playerState.subtitles.isNotEmpty() || playerState.translating || connection.canTranslate()) {
                     ActionTile(
                         Icons.Filled.Subtitles,
-                        if (playerState.translating) "traduzindo…" else playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
+                        if (playerState.translating) playerState.translateStatus else playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
                     ) { if (!playerState.translating) dialog = "subs" }
                 }
                 ActionTile(

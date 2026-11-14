@@ -21,6 +21,7 @@ import com.tubo.android.data.toVideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** Estado do player que a interface observa. */
 data class PlayerUiState(
@@ -37,6 +38,7 @@ data class PlayerUiState(
     val error: String? = null,
     /** Traduzindo a legenda para português. */
     val translating: Boolean = false,
+    val translateStatus: String = "",
 )
 
 data class SubtitleOption(val label: String, val language: String?, val selected: Boolean, internal val groupIndex: Int)
@@ -54,7 +56,7 @@ class PlayerConnection(context: Context) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
         override fun onPlayerError(error: PlaybackException) {
-            if (retryWithoutSubtitles()) return
+            if (recoverFromError()) return
             _state.value = _state.value.copy(error = error.localizedMessage ?: error.errorCodeName)
         }
     }
@@ -93,6 +95,7 @@ class PlayerConnection(context: Context) {
             ?: MediaResolver.resolve(details.info, Settings.preferredQuality(), audioOnly = podcast)
                 .also(PlaybackRegistry::putResolved)
         currentChannel = details.channelUrl
+        recoveries.remove(details.url)
         val c = _controller.value ?: return
         val start = if (startPositionMs > 0 || details.isLive) startPositionMs
         else com.tubo.android.data.Library.resumePosition(details.url)
@@ -197,9 +200,10 @@ class PlayerConnection(context: Context) {
 
     /** Pode oferecer "traduzir para português" no vídeo atual? */
     fun canTranslate(): Boolean {
-        val r = _controller.value?.currentMediaItem?.mediaId?.let(PlaybackRegistry::resolved) ?: return false
+        val url = _controller.value?.currentMediaItem?.mediaId ?: return false
+        val r = PlaybackRegistry.resolved(url) ?: return false
         return !r.isLocal && r.subtitles.none { it.label.contains("traduzida") } &&
-            MediaResolver.translationSource(r.subtitles) != null
+            MediaResolver.translationSource(subtitleTracks(url)) != null
     }
 
     /**
@@ -210,8 +214,9 @@ class PlayerConnection(context: Context) {
         val c = _controller.value ?: return false
         val url = c.currentMediaItem?.mediaId ?: return false
         val r = PlaybackRegistry.resolved(url) ?: return false
-        val source = MediaResolver.translationSource(r.subtitles) ?: return false
-        _state.value = _state.value.copy(translating = true)
+        val source = MediaResolver.translationSource(subtitleTracks(url)) ?: return false
+        _state.value = _state.value.copy(translating = true, translateStatus = "traduzindo…")
+        SubtitleTranslator.onStatus = { msg -> _state.value = _state.value.copy(translateStatus = msg) }
         val file = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val out = java.io.File(appContext.cacheDir, "subs/" + url.hashCode().toUInt().toString(16) + "-pt.vtt")
@@ -219,6 +224,7 @@ class PlayerConnection(context: Context) {
                     ?: SubtitleTranslator.translateToFile(source.uri, source.language.substringBefore('-'), out)
             }
         } finally {
+            SubtitleTranslator.onStatus = null
             _state.value = _state.value.copy(translating = false)
         }
         if (file == null) return false
@@ -227,7 +233,8 @@ class PlayerConnection(context: Context) {
         val item = current.currentMediaItem?.takeIf { it.mediaId == url } ?: return false
         val latest = PlaybackRegistry.resolved(url) ?: return false
         val translated = MediaPiece.Subtitle(Uri.fromFile(file).toString(), MimeTypes.TEXT_VTT, "pt", "Português (traduzida)")
-        PlaybackRegistry.putResolved(latest.copy(subtitles = listOf(translated) + latest.subtitles.filterNot { it.label.contains("traduzida") }))
+        val others = latest.subtitles.ifEmpty { subtitleTracks(url) }.filterNot { it.label.contains("traduzida") }
+        PlaybackRegistry.putResolved(latest.copy(subtitles = listOf(translated) + others))
         current.trackSelectionParameters = current.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -256,21 +263,51 @@ class PlayerConnection(context: Context) {
         c.trackSelectionParameters = builder.build()
     }
 
-    /** Vídeos já repetidos sem legendas (para não entrar em loop). */
-    private val retriedWithoutSubs = mutableSetOf<String>()
+    /** Quantas vezes cada vídeo já foi recuperado de erro (para não entrar em loop). */
+    private val recoveries = mutableMapOf<String, Int>()
+    private val recoveryScope = kotlinx.coroutines.MainScope()
 
-    /** Se uma legenda derrubou o vídeo, recarrega sem legendas na mesma posição. */
-    private fun retryWithoutSubtitles(): Boolean {
+    /**
+     * Recupera de um erro na mesma posição:
+     * 1ª vez: busca links novos no YouTube (eles expiram) e mantém as legendas;
+     * 2ª vez: recarrega sem legendas (caso uma delas seja a culpada).
+     */
+    private fun recoverFromError(): Boolean {
         val c = _controller.value ?: return false
         val item = c.currentMediaItem ?: return false
-        val resolved = PlaybackRegistry.resolved(item.mediaId) ?: return false
-        if (resolved.subtitles.isEmpty() || !retriedWithoutSubs.add(item.mediaId)) return false
-        PlaybackRegistry.putResolved(resolved.copy(subtitles = emptyList()))
+        val url = item.mediaId
+        val resolved = PlaybackRegistry.resolved(url) ?: return false
+        if (resolved.isLocal) return false
+        val attempt = (recoveries[url] ?: 0) + 1
+        if (attempt > 2) return false
+        recoveries[url] = attempt
         val position = c.currentPosition
-        c.setMediaItem(item, position)
-        c.prepare()
-        c.play()
+        recoveryScope.launch {
+            val fresh = if (attempt == 1) {
+                runCatching {
+                    val d = com.tubo.android.data.YouTubeRepository.video(url).also(PlaybackRegistry::putDetails)
+                    MediaResolver.resolve(d.info, resolved.height.takeIf { it > 0 } ?: Settings.preferredQuality(), resolved.audioOnly)
+                        .let { r -> r.copy(subtitles = (resolved.subtitles.filter { it.uri.startsWith("file:") } + r.subtitles)) }
+                }.getOrNull() ?: resolved
+            } else {
+                resolved.copy(subtitles = emptyList())
+            }
+            PlaybackRegistry.putResolved(fresh)
+            val cc = _controller.value ?: return@launch
+            if (cc.currentMediaItem?.mediaId != url) return@launch
+            cc.setMediaItem(item.buildUpon().setUri(fresh.pieces.first().uri).build(), position)
+            cc.prepare()
+            cc.play()
+        }
         return true
+    }
+
+    /** Legendas disponíveis do vídeo (mesmo que o player tenha recarregado sem elas). */
+    private fun subtitleTracks(url: String): List<MediaPiece.Subtitle> {
+        val r = PlaybackRegistry.resolved(url)
+        return r?.subtitles?.takeIf { it.isNotEmpty() }
+            ?: PlaybackRegistry.details(url)?.let { MediaResolver.subtitlesOf(it.info) }
+            ?: emptyList()
     }
 
     private fun refresh() {

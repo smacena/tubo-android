@@ -1,17 +1,19 @@
 package com.tubo.android.player
 
 import com.tubo.android.net.Http
-import okhttp3.FormBody
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
 import okhttp3.Request
-import org.json.JSONArray
 
 /**
- * Traduz uma legenda WebVTT inteira para português pelo Google Tradutor
- * (endpoint gratuito, sem conta), mantendo os tempos originais.
+ * Traduz uma legenda WebVTT inteira para português no próprio celular
+ * (ML Kit), mantendo os tempos originais.
  */
 object SubtitleTranslator {
 
-    private const val MAX_CHARS = 4000
     private val tagRegex = Regex("<[^>]+>")
 
     fun translateVtt(vtt: String, from: String, to: String = "pt"): String? {
@@ -42,45 +44,40 @@ object SubtitleTranslator {
         return out.joinToString("\n")
     }
 
-    /** Traduz em lotes (4 ao mesmo tempo), uma frase por linha. */
+    /**
+     * Traduz no próprio celular (ML Kit). Na primeira vez baixa o modelo do idioma
+     * (~30 MB cada). Lotes de linhas unidas por quebra de linha; se o número de
+     * linhas não bater, traduz o lote linha por linha (é rápido, roda local).
+     */
     private fun translateAll(texts: List<String>, from: String, to: String): List<String>? {
-        val batches = mutableListOf<List<String>>()
-        var batch = mutableListOf<String>()
-        var size = 0
-        for (t in texts) {
-            val line = t.replace("\n", " ")
-            if (size + line.length + 1 > MAX_CHARS && batch.isNotEmpty()) {
-                batches += batch; batch = mutableListOf(); size = 0
-            }
-            batch += line
-            size += line.length + 1
-        }
-        if (batch.isNotEmpty()) batches += batch
-
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val source = TranslateLanguage.fromLanguageTag(from) ?: return null
+        val target = TranslateLanguage.fromLanguageTag(to) ?: TranslateLanguage.PORTUGUESE
+        if (source == target) return texts
+        val translator = Translation.getClient(
+            TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build(),
+        )
         return try {
-            batches.map { b -> pool.submit<List<String>> { translateBatch(b, from, to, depth = 0) } }
-                .flatMap { it.get() }
-                .takeIf { it.size == texts.size }
+            onStatus?.invoke("baixando tradutor…")
+            Tasks.await(translator.downloadModelIfNeeded(DownloadConditions.Builder().build()))
+            onStatus?.invoke("traduzindo…")
+            val out = ArrayList<String>(texts.size)
+            texts.chunked(25).forEach { batch ->
+                val joined = Tasks.await(translator.translate(batch.joinToString("\n")))
+                val parts = joined.split("\n").map { it.trim() }
+                if (parts.size == batch.size) out += parts
+                else batch.forEach { out += Tasks.await(translator.translate(it)).trim() }
+            }
+            out
         } catch (e: Exception) {
+            android.util.Log.w("SubtitleTranslator", "tradução falhou", e)
             null
         } finally {
-            pool.shutdown()
+            translator.close()
         }
     }
 
-    /**
-     * Se o número de linhas não bater, divide o lote ao meio (em vez de traduzir
-     * linha por linha, que levava minutos em vídeos longos).
-     */
-    private fun translateBatch(batch: List<String>, from: String, to: String, depth: Int): List<String> {
-        val got = request(batch.joinToString("\n"), from, to)?.split("\n")?.map { it.trim() }
-        if (got != null && got.size == batch.size) return got
-        if (batch.size == 1 || depth > 6) return got?.takeIf { batch.size == 1 }?.let { listOf(it.joinToString(" ")) } ?: batch
-        val half = batch.size / 2
-        return translateBatch(batch.subList(0, half), from, to, depth + 1) +
-            translateBatch(batch.subList(half, batch.size), from, to, depth + 1)
-    }
+    /** Recebe mensagens de andamento ("baixando tradutor…") para a interface. */
+    @Volatile var onStatus: ((String) -> Unit)? = null
 
     /**
      * Prepara a legenda em português num arquivo: tenta a tradução do YouTube;
@@ -101,14 +98,5 @@ object SubtitleTranslator {
         Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) r.body.string() else null }
     }.getOrNull()
 
-    private fun request(text: String, from: String, to: String): String? = runCatching {
-        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=${from.ifEmpty { "auto" }}&tl=$to"
-        val req = Request.Builder().url(url).post(FormBody.Builder().add("q", text).build())
-            .header("User-Agent", Http.USER_AGENT).build()
-        Http.client.newCall(req).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val sentences = JSONArray(response.body.string()).getJSONArray(0)
-            buildString { for (i in 0 until sentences.length()) append(sentences.getJSONArray(i).optString(0)) }
-        }
-    }.getOrNull()
+
 }

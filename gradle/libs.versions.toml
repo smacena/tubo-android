@@ -17,6 +17,7 @@ coroutines = "1.11.0"
 desugar = "2.1.5"
 room = "2.8.5"
 work = "2.12.0"
+mlkitTranslate = "17.0.3"
 ksp = "2.3.14"
 
 [libraries]
@@ -51,6 +52,7 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 
 [plugins]

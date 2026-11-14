@@ -143,6 +143,9 @@ object MediaResolver {
 
     private fun pickSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> = baseSubtitles(info)
 
+    /** Legendas do vídeo, para quando o player teve de recarregar sem elas. */
+    fun subtitlesOf(info: StreamInfo): List<MediaPiece.Subtitle> = baseSubtitles(info)
+
     /**
      * Legenda de origem para traduzir para português, ou null se o vídeo já tem
      * português feito por pessoas, não tem legendas ou a opção está desligada.
