@@ -225,7 +225,7 @@ class PlayerConnection(context: Context) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val out = java.io.File(appContext.cacheDir, "subs/" + url.hashCode().toUInt().toString(16) + "-pt.vtt")
                 out.takeIf { it.length() > 0 }
-                    ?: SubtitleTranslator.translateToFile(source.uri, source.language.substringBefore('-'), out)
+                    ?: runCatching { SubtitleTranslator.translateToFile(source.uri, source.language.substringBefore('-'), out) }.getOrNull()
             }
         } finally {
             SubtitleTranslator.onStatus = null

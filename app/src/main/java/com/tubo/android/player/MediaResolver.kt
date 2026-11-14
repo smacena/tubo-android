@@ -166,7 +166,8 @@ object MediaResolver {
      */
     fun translationSource(tracks: List<MediaPiece.Subtitle>): MediaPiece.Subtitle? {
         if (!com.tubo.android.data.Settings.translatedSubtitles.value || tracks.isEmpty()) return null
-        if (tracks.any { it.language.startsWith("pt") && !it.label.contains("automática") && !it.label.contains("traduzida") }) return null
+        // Já tem português (feito por pessoas ou automático): não precisa traduzir
+        if (tracks.any { it.language.startsWith("pt") && !it.label.contains("traduzida") }) return null
         val others = tracks.filterNot { it.language.startsWith("pt") }.ifEmpty { tracks }
         return others.firstOrNull { !it.label.contains("automática") } ?: others.first()
     }

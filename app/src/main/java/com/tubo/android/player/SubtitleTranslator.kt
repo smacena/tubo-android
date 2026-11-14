@@ -105,10 +105,12 @@ object SubtitleTranslator {
         val source = TranslateLanguage.fromLanguageTag(from) ?: return null
         val target = TranslateLanguage.fromLanguageTag(to) ?: TranslateLanguage.PORTUGUESE
         if (source == target) return texts
-        val translator = Translation.getClient(
-            TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build(),
-        )
+        // Tudo dentro do try: qualquer falha do tradutor vira "não deu", nunca fecha o app
+        var translator: com.google.mlkit.nl.translate.Translator? = null
         return try {
+            translator = Translation.getClient(
+                TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build(),
+            )
             onStatus?.invoke("baixando tradutor…")
             Tasks.await(translator.downloadModelIfNeeded(DownloadConditions.Builder().build()))
             onStatus?.invoke("traduzindo…")
@@ -120,11 +122,11 @@ object SubtitleTranslator {
                 else batch.forEach { out += Tasks.await(translator.translate(it)).trim() }
             }
             out
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             android.util.Log.w("SubtitleTranslator", "tradução falhou", e)
             null
         } finally {
-            translator.close()
+            runCatching { translator?.close() }
         }
     }
 

@@ -615,7 +615,7 @@ private fun VideoDetailsList(
             onTranslate = {
                 dialog = null
                 scope.launch {
-                    val ok = connection.addTranslatedSubtitle()
+                    val ok = runCatching { connection.addTranslatedSubtitle() }.getOrDefault(false)
                     android.widget.Toast.makeText(
                         context,
                         if (ok) "legenda em português pronta: ${connection.lastTranslationInfo}" else "não foi possível traduzir esta legenda",

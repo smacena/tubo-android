@@ -33,3 +33,13 @@
 -dontwarn com.google.re2j.**
 -dontwarn org.jspecify.annotations.**
 -dontwarn javax.annotation.**
+
+# ML Kit (tradução no celular): as peças são registradas pelo nome no manifesto,
+# que o R8 não enxerga; sem isto o tradutor quebra (NullPointerException)
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_translate.** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_language_id_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_translate_common.** { *; }
+-dontwarn com.google.mlkit.**
