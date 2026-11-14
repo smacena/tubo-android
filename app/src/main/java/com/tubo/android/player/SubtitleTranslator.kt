@@ -44,12 +44,64 @@ object SubtitleTranslator {
         return out.joinToString("\n")
     }
 
+    /** Até este tamanho tenta o Google Tradutor online primeiro (melhor qualidade). */
+    private const val ONLINE_MAX_CHARS = 30_000
+    private const val ONLINE_BATCH_CHARS = 4_000
+    private const val ONLINE_PAUSE_MS = 1_500L
+
+    /**
+     * Legendas curtas/médias: Google Tradutor online, um bloco por vez com pausa
+     * (para não parecer robô). Se o Google recusar, o que falta vai para o celular.
+     * Legendas longas: direto no celular.
+     */
+    private fun translateAll(texts: List<String>, from: String, to: String): List<String>? {
+        val total = texts.sumOf { it.length + 1 }
+        if (total > ONLINE_MAX_CHARS) return translateOnDevice(texts, from, to)
+
+        val batches = mutableListOf<List<String>>()
+        var batch = mutableListOf<String>()
+        var size = 0
+        for (t in texts) {
+            if (size + t.length + 1 > ONLINE_BATCH_CHARS && batch.isNotEmpty()) {
+                batches += batch; batch = mutableListOf(); size = 0
+            }
+            batch += t.replace("\n", " "); size += t.length + 1
+        }
+        if (batch.isNotEmpty()) batches += batch
+
+        onStatus?.invoke("traduzindo…")
+        val out = ArrayList<String>(texts.size)
+        for ((i, b) in batches.withIndex()) {
+            if (i > 0) Thread.sleep(ONLINE_PAUSE_MS)
+            val got = requestOnline(b.joinToString("\n"), from, to)?.split("\n")?.map { it.trim() }
+            if (got == null || got.size != b.size) {
+                // Google recusou (ou bagunçou as linhas): termina no celular
+                val rest = translateOnDevice(batches.drop(i).flatten(), from, to) ?: return null
+                return out + rest
+            }
+            out += got
+        }
+        return out
+    }
+
+    private fun requestOnline(text: String, from: String, to: String): String? = runCatching {
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=$from&tl=$to"
+        val req = Request.Builder().url(url).post(okhttp3.FormBody.Builder().add("q", text).build())
+            .header("User-Agent", Http.USER_AGENT).build()
+        Http.client.newCall(req).execute().use { response ->
+            // Bloqueio vem como 429 ou redireciona para a página de verificação (HTML)
+            if (!response.isSuccessful || response.request.url.host != "translate.googleapis.com") return null
+            val sentences = org.json.JSONArray(response.body.string()).getJSONArray(0)
+            buildString { for (k in 0 until sentences.length()) append(sentences.getJSONArray(k).optString(0)) }
+        }
+    }.getOrNull()
+
     /**
      * Traduz no próprio celular (ML Kit). Na primeira vez baixa o modelo do idioma
      * (~30 MB cada). Lotes de linhas unidas por quebra de linha; se o número de
      * linhas não bater, traduz o lote linha por linha (é rápido, roda local).
      */
-    private fun translateAll(texts: List<String>, from: String, to: String): List<String>? {
+    private fun translateOnDevice(texts: List<String>, from: String, to: String): List<String>? {
         val source = TranslateLanguage.fromLanguageTag(from) ?: return null
         val target = TranslateLanguage.fromLanguageTag(to) ?: TranslateLanguage.PORTUGUESE
         if (source == target) return texts
