@@ -80,8 +80,10 @@ class PlayerConnection(context: Context) {
             ?: MediaResolver.resolve(details.info, Settings.preferredQuality())
                 .also(PlaybackRegistry::putResolved)
         val c = _controller.value ?: return
+        val start = if (startPositionMs > 0 || details.isLive) startPositionMs
+        else com.tubo.android.data.Library.resumePosition(details.url)
         _state.value = _state.value.copy(error = null)
-        c.setMediaItem(mediaItemFor(details, resolved), startPositionMs)
+        c.setMediaItem(mediaItemFor(details, resolved), start)
         c.prepare()
         c.play()
     }

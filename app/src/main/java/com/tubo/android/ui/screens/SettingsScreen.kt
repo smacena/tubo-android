@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.tubo.android.BuildConfig
 import com.tubo.android.data.Settings
+import com.tubo.android.data.SponsorBlock
 import com.tubo.android.ui.components.MetroTitle
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -45,6 +46,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val autoPip by Settings.autoPip.collectAsState()
     val dark by Settings.darkTheme.collectAsState()
     val accent by Settings.accent.collectAsState()
+    val hideShorts by Settings.hideShorts.collectAsState()
+    val sponsorCats by Settings.sponsorCategories.collectAsState()
     var dialog by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -65,6 +68,20 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingRow("qualidade no Wi-Fi", "${qualityWifi}p") { dialog = "wifi" }
         SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
         SwitchRow("janela flutuante ao sair do app", "Ao apertar o botão de início com um vídeo tocando", autoPip, Settings::setAutoPip)
+
+        Section("controle do tempo")
+        SwitchRow("esconder Shorts", "Na busca, nos relacionados, nos canais e no feed", hideShorts, Settings::setHideShorts)
+
+        Section("sponsorblock")
+        Text(
+            "Pula trechos marcados pela comunidade. Escolha o que pular:",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        SponsorBlock.CATEGORIES.forEach { cat ->
+            SwitchRow(cat.label, null, cat.key in sponsorCats) { Settings.setSponsorCategory(cat.key, it) }
+        }
 
         Section("aparência")
         SwitchRow("tema escuro", null, dark, Settings::setDarkTheme)

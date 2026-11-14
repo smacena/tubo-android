@@ -18,6 +18,8 @@ import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeChannelLinkHandlerFactory
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeChannelTabLinkHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -122,6 +124,27 @@ object YouTubeRepository {
     suspend fun channelMore(tab: ListLinkHandler, page: Page): ItemsPage<ListItem> = io {
         val result = ChannelTabInfo.getMoreItems(yt, tab, page)
         ItemsPage(result.items.mapNotNull(::toListItem), result.nextPage)
+    }
+
+    // ---------- Feed ----------
+
+    /** Um vídeo do feed com a data de publicação (em ms), quando conhecida. */
+    class FeedEntry(val item: VideoItem, val uploadedAt: Long?)
+
+    /**
+     * Vídeos mais recentes da aba "Vídeos" de um canal (sem Shorts nem lives),
+     * numa única requisição.
+     */
+    suspend fun channelLatestVideos(channelUrl: String): List<FeedEntry> = io {
+        val id = YoutubeChannelLinkHandlerFactory.getInstance().getId(channelUrl)
+        val tab = YoutubeChannelTabLinkHandlerFactory.getInstance()
+            .fromQuery(id, listOf(ChannelTabs.VIDEOS), "")
+        ChannelTabInfo.getInfo(yt, tab).relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .mapNotNull { stream ->
+                val item = toListItem(stream) as? VideoItem ?: return@mapNotNull null
+                FeedEntry(item, stream.uploadDate?.instant?.toEpochMilli())
+            }
     }
 
     // ---------- Playlist ----------

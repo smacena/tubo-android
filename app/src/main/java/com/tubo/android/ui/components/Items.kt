@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -36,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.tubo.android.data.ChannelItem
+import com.tubo.android.data.Library
+import com.tubo.android.data.Settings
 import com.tubo.android.data.ListItem
 import com.tubo.android.data.PlaylistItem
 import com.tubo.android.data.VideoItem
@@ -66,6 +70,14 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
             )
+            val progress = Library.progressFractions.collectAsState().value[item.url]
+            if (progress != null && progress > 0.02f) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66FFFFFF)))
+                Box(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
             val badge = when {
                 item.isLive -> "AO VIVO"
                 item.isShort -> "SHORTS"
@@ -78,6 +90,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit) {
                     color = Color.White,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
+                        .padding(bottom = 3.dp)
                         .background(if (item.isLive) Color(0xFFE51400) else Color(0xCC000000))
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 )
@@ -207,9 +220,11 @@ fun PagedItemList(
     LaunchedEffect(state, canLoadMore, items.size) {
         snapshotFlow { nearEnd }.collect { if (it && canLoadMore) onLoadMore() }
     }
+    val hideShorts by Settings.hideShorts.collectAsState()
+    val shown = if (hideShorts) items.filterNot { it is VideoItem && it.isShort } else items
     LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding) {
         header?.invoke(this)
-        itemsIndexed(items, key = { index, item -> "$index|${item.url}" }) { _, item ->
+        itemsIndexed(shown, key = { index, item -> "$index|${item.url}" }) { _, item ->
             ListItemRow(item, onClick)
         }
         if (loadingMore) {

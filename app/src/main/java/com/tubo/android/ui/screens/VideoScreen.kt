@@ -71,6 +71,8 @@ import coil3.compose.AsyncImage
 import com.tubo.android.data.Comment
 import com.tubo.android.data.LinkResolver
 import com.tubo.android.data.ListItem
+import com.tubo.android.data.Settings
+import com.tubo.android.data.VideoItem
 import com.tubo.android.data.VideoDetails
 import com.tubo.android.data.YouTubeRepository
 import com.tubo.android.player.PlaybackRegistry
@@ -83,6 +85,7 @@ import com.tubo.android.ui.components.ErrorMessage
 import com.tubo.android.ui.components.ListItemRow
 import com.tubo.android.ui.components.Loading
 import com.tubo.android.ui.components.PivotHeaders
+import com.tubo.android.ui.components.SubscribeButton
 import com.tubo.android.ui.components.VideoSurface
 import com.tubo.android.ui.components.friendlyMessage
 import kotlinx.coroutines.launch
@@ -247,6 +250,7 @@ private fun VideoDetailsList(
     var dialog by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val isCurrent = playerState.mediaId == details.url
+    val hideShorts by Settings.hideShorts.collectAsState()
 
     // Comentários: carrega a primeira página ao abrir a aba e mais ao chegar no fim
     val nearEnd by remember {
@@ -343,6 +347,9 @@ private fun VideoDetailsList(
                         Text(Format.subscribers(details.subscriberCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                if (details.channelUrl.isNotEmpty()) {
+                    SubscribeButton(details.channelUrl, details.channelName, details.channelAvatar)
+                }
             }
         }
 
@@ -383,7 +390,8 @@ private fun VideoDetailsList(
         }
 
         if (tab == 0) {
-            items(details.related, key = { "r|" + it.url }) { item -> ListItemRow(item, onOpenItem) }
+            val related = if (hideShorts) details.related.filterNot { it is VideoItem && it.isShort } else details.related
+            items(related, key = { "r|" + it.url }) { item -> ListItemRow(item, onOpenItem) }
         } else {
             when {
                 vm.commentsDisabled -> item { InfoLine("os comentários estão desativados neste vídeo") }

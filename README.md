@@ -6,7 +6,9 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 > Instalado por arquivo APK, já que não vai para a Play Store.
 > Licença GPLv3, a mesma do NewPipeExtractor, do qual o app depende.
 
-## O que já funciona (Etapa 1)
+## O que já funciona
+
+## Etapa 1
 
 - **Busca** de vídeos, canais e playlists, com sugestões e abas que deslizam (Pivot)
 - **Abrir links do YouTube** de outros apps, pelo "Compartilhar" ou tocando no link; também dá para colar um link na busca
@@ -21,7 +23,15 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - **Miniplayer** no rodapé ao navegar enquanto toca
 - **Ajustes**: qualidade, janela flutuante automática, tema escuro/claro e cor de destaque
 
-As próximas etapas estão na especificação (inscrições, feed cronológico, SponsorBlock, sem Shorts etc.).
+## Etapa 2
+
+- **Inscrições sem conta**, salvas no celular (botão "inscrever-se" no canal e no vídeo)
+- **Novidades**: feed cronológico só com os canais inscritos, sem algoritmo (puxe para atualizar)
+- **SponsorBlock**: pula patrocínio, autopromoção e pedido de inscrição (categorias nos ajustes)
+- **Sem Shorts**: esconde Shorts em todo o app (pode desligar nos ajustes)
+- **Retomar de onde parou**, com barrinha de progresso nas miniaturas
+
+As próximas etapas estão na especificação.
 
 > **Links do YouTube no Android 12 ou mais novo:** o "Compartilhar → Tubo" funciona direto. Para
 > os links abrirem no Tubo ao serem tocados, ative uma vez em **Informações do app → Tubo → Abrir

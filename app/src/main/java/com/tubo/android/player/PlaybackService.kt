@@ -25,6 +25,7 @@ import kotlinx.coroutines.guava.future
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private var extras: PlaybackExtras? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
@@ -57,6 +58,8 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(openApp)
             .setCallback(Callback())
             .build()
+
+        extras = PlaybackExtras(this, player, scope).also { it.start() }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -70,6 +73,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        extras?.stop()
         scope.cancel()
         session?.run {
             player.release()

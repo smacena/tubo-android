@@ -40,6 +40,7 @@ import com.tubo.android.ui.components.ErrorMessage
 import com.tubo.android.ui.components.Loading
 import com.tubo.android.ui.components.MetroTitle
 import com.tubo.android.ui.components.PagedItemList
+import com.tubo.android.ui.components.SubscribeButton
 import com.tubo.android.ui.components.friendlyMessage
 import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.Page
@@ -164,6 +165,7 @@ fun ChannelScreen(url: String, onBack: () -> Unit, onOpenItem: (ListItem) -> Uni
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(Format.subscribers(header.subscriberCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    SubscribeButton(header.url, header.name, header.avatar, Modifier.padding(top = 8.dp))
                                 }
                             }
                             Text(

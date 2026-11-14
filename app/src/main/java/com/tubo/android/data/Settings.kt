@@ -46,6 +46,16 @@ object Settings {
     private val _accent = MutableStateFlow(ACCENTS.first())
     val accent: StateFlow<Long> = _accent.asStateFlow()
 
+    private val _hideShorts = MutableStateFlow(true)
+    val hideShorts: StateFlow<Boolean> = _hideShorts.asStateFlow()
+
+    private val _sponsorCategories = MutableStateFlow(defaultSponsorCategories())
+    /** Categorias do SponsorBlock que são puladas (vazio = desligado). */
+    val sponsorCategories: StateFlow<Set<String>> = _sponsorCategories.asStateFlow()
+
+    private fun defaultSponsorCategories() =
+        SponsorBlock.CATEGORIES.filter { it.defaultOn }.map { it.key }.toSet()
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("tubo", Context.MODE_PRIVATE)
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -54,6 +64,17 @@ object Settings {
         _autoPip.value = prefs.getBoolean("auto_pip", true)
         _darkTheme.value = prefs.getBoolean("dark_theme", true)
         _accent.value = prefs.getLong("accent", ACCENTS.first())
+        _hideShorts.value = prefs.getBoolean("hide_shorts", true)
+        _sponsorCategories.value = prefs.getStringSet("sponsor_categories", null)?.toSet()
+            ?: defaultSponsorCategories()
+    }
+
+    fun setHideShorts(on: Boolean) { _hideShorts.value = on; prefs.edit().putBoolean("hide_shorts", on).apply() }
+
+    fun setSponsorCategory(key: String, on: Boolean) {
+        val set = if (on) _sponsorCategories.value + key else _sponsorCategories.value - key
+        _sponsorCategories.value = set
+        prefs.edit().putStringSet("sponsor_categories", set).apply()
     }
 
     fun setQualityWifi(height: Int) { _qualityWifi.value = height; prefs.edit().putInt("quality_wifi", height).apply() }

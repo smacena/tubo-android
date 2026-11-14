@@ -1,6 +1,9 @@
 package com.tubo.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,13 +150,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenLink: (String) -> Boolean,
 ) {
-    val vm: SearchViewModel = viewModel()
-    val pager = rememberPagerState { SearchFilter.entries.size }
+    val pages = listOf("novidades", "inscrições", "busca")
+    val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-
-    val currentFilter = SearchFilter.entries[pager.currentPage]
-    LaunchedEffect(vm.submitted, currentFilter) { vm.ensureLoaded(currentFilter) }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,18 +162,43 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
+            IconButton(onClick = { scope.launch { pager.animateScrollToPage(2) } }) {
+                Icon(Icons.Filled.Search, contentDescription = "buscar", tint = MaterialTheme.colorScheme.onBackground)
+            }
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "ajustes", tint = MaterialTheme.colorScheme.onBackground)
             }
         }
-
-        fun doSubmit(query: String) {
-            focus.clearFocus()
-            // Colar um link do YouTube na busca abre direto o vídeo/canal/playlist
-            if (onOpenLink(query.trim())) return
-            vm.submit(query)
+        PivotHeaders(
+            titles = pages,
+            selected = pager.currentPage,
+            onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+        )
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+            when (page) {
+                0 -> FeedPage(onOpenItem)
+                1 -> SubscriptionsPage(onOpenItem)
+                else -> SearchPage(onOpenItem, onOpenLink)
+            }
         }
+    }
+}
 
+@Composable
+private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> Boolean) {
+    val vm: SearchViewModel = viewModel()
+    val focus = LocalFocusManager.current
+    var filter by rememberSaveable { mutableStateOf(SearchFilter.VIDEOS) }
+    LaunchedEffect(vm.submitted, filter) { vm.ensureLoaded(filter) }
+
+    fun doSubmit(query: String) {
+        focus.clearFocus()
+        // Colar um link do YouTube na busca abre direto o vídeo/canal/playlist
+        if (onOpenLink(query.trim())) return
+        vm.submit(query)
+    }
+
+    Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = vm.text,
             onValueChange = vm::onTextChange,
@@ -197,34 +221,37 @@ fun HomeScreen(
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
-
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                PivotHeaders(
-                    titles = SearchFilter.entries.map { it.label },
-                    selected = pager.currentPage,
-                    onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SearchFilter.entries.forEach { f ->
+                val selected = f == filter
+                Text(
+                    f.label,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { filter = f }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 0) { page ->
-                    val filter = SearchFilter.entries[page]
-                    val tab = vm.tabs.getValue(filter)
-                    when {
-                        vm.submitted == null -> EmptyMessage(
-                            "o que vamos ver?",
-                            "Sem anúncios, sem conta e sem algoritmo. Busque um vídeo, canal ou playlist — ou compartilhe um link do YouTube com o Tubo.",
-                        )
-                        tab.loading -> Loading()
-                        tab.error != null -> ErrorMessage(tab.error!!, onRetry = { vm.ensureLoaded(filter, force = true) })
-                        tab.items.isEmpty() -> EmptyMessage("nada encontrado")
-                        else -> PagedItemList(
-                            items = tab.items,
-                            canLoadMore = tab.next != null,
-                            loadingMore = tab.loadingMore,
-                            onLoadMore = { vm.loadMore(filter) },
-                            onClick = onOpenItem,
-                        )
-                    }
-                }
+            }
+        }
+
+        Box(Modifier.fillMaxSize().padding(top = 8.dp)) {
+            val tab = vm.tabs.getValue(filter)
+            when {
+                vm.submitted == null -> EmptyMessage(
+                    "o que vamos ver?",
+                    "Busque um vídeo, canal ou playlist, ou compartilhe um link do YouTube com o Tubo.",
+                )
+                tab.loading -> Loading()
+                tab.error != null -> ErrorMessage(tab.error!!, onRetry = { vm.ensureLoaded(filter, force = true) })
+                tab.items.isEmpty() -> EmptyMessage("nada encontrado")
+                else -> PagedItemList(
+                    items = tab.items,
+                    canLoadMore = tab.next != null,
+                    loadingMore = tab.loadingMore,
+                    onLoadMore = { vm.loadMore(filter) },
+                    onClick = onOpenItem,
+                )
             }
 
             // Sugestões por cima dos resultados enquanto digita
