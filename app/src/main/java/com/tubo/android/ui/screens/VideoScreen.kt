@@ -339,7 +339,9 @@ private fun VideoDetailsList(
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item(key = "title") {
             Column(Modifier.padding(16.dp)) {
-                val branding = rememberBranding(details.url)
+                val branding = rememberBranding(details.url)?.let { b ->
+                    b.copy(title = b.title?.takeIf { com.tubo.android.data.DeArrow.sameLanguage(details.title, it) })
+                }
                 Text(branding?.title ?: details.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                 if (branding?.title != null) {
                     Text(

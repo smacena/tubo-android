@@ -61,7 +61,8 @@ fun ListItemRow(item: ListItem, onClick: (ListItem) -> Unit) {
 fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val menu = LocalVideoMenu.current
     val branding = rememberBranding(item.url)
-    val title = branding?.title ?: item.title
+    // Título da comunidade só se estiver no idioma do original
+    val title = branding?.title?.takeIf { DeArrow.sameLanguage(item.title, it) } ?: item.title
     val thumbnail = branding?.thumbnail ?: item.thumbnail
     Row(
         Modifier
