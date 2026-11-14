@@ -42,32 +42,64 @@ object SubtitleTranslator {
         return out.joinToString("\n")
     }
 
-    /** Traduz em lotes, uma frase por linha; confere se voltou o mesmo número de linhas. */
+    /** Traduz em lotes (4 ao mesmo tempo), uma frase por linha. */
     private fun translateAll(texts: List<String>, from: String, to: String): List<String>? {
-        val result = mutableListOf<String>()
+        val batches = mutableListOf<List<String>>()
         var batch = mutableListOf<String>()
         var size = 0
-        fun flush(): Boolean {
-            if (batch.isEmpty()) return true
-            val got = request(batch.joinToString("\n"), from, to)?.split("\n")?.map { it.trim() }
-            if (got != null && got.size == batch.size) {
-                result += got
-            } else {
-                // Número de linhas não bateu: traduz uma por uma
-                batch.forEach { result += (request(it, from, to)?.trim() ?: it) }
-            }
-            batch = mutableListOf()
-            size = 0
-            return true
-        }
         for (t in texts) {
-            if (size + t.length + 1 > MAX_CHARS) flush()
-            batch += t.replace("\n", " ")
-            size += t.length + 1
+            val line = t.replace("\n", " ")
+            if (size + line.length + 1 > MAX_CHARS && batch.isNotEmpty()) {
+                batches += batch; batch = mutableListOf(); size = 0
+            }
+            batch += line
+            size += line.length + 1
         }
-        flush()
-        return result.takeIf { it.size == texts.size }
+        if (batch.isNotEmpty()) batches += batch
+
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        return try {
+            batches.map { b -> pool.submit<List<String>> { translateBatch(b, from, to, depth = 0) } }
+                .flatMap { it.get() }
+                .takeIf { it.size == texts.size }
+        } catch (e: Exception) {
+            null
+        } finally {
+            pool.shutdown()
+        }
     }
+
+    /**
+     * Se o número de linhas não bater, divide o lote ao meio (em vez de traduzir
+     * linha por linha, que levava minutos em vídeos longos).
+     */
+    private fun translateBatch(batch: List<String>, from: String, to: String, depth: Int): List<String> {
+        val got = request(batch.joinToString("\n"), from, to)?.split("\n")?.map { it.trim() }
+        if (got != null && got.size == batch.size) return got
+        if (batch.size == 1 || depth > 6) return got?.takeIf { batch.size == 1 }?.let { listOf(it.joinToString(" ")) } ?: batch
+        val half = batch.size / 2
+        return translateBatch(batch.subList(0, half), from, to, depth + 1) +
+            translateBatch(batch.subList(half, batch.size), from, to, depth + 1)
+    }
+
+    /**
+     * Prepara a legenda em português num arquivo: tenta a tradução do YouTube;
+     * se vier vazia, baixa a original e traduz aqui. null se não der.
+     */
+    fun translateToFile(sourceUri: String, from: String, outFile: java.io.File): java.io.File? {
+        val base = sourceUri.replace(Regex("&fmt=[^&#]*"), "").replace(Regex("&tlang=[^&#]*"), "") + "&fmt=vtt"
+        val vtt = download("$base&tlang=pt")?.takeIf { it.contains("-->") }
+            ?: download(base)?.takeIf { it.contains("-->") }?.let { translateVtt(it, from) }
+            ?: return null
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(vtt)
+        return outFile
+    }
+
+    private fun download(url: String): String? = runCatching {
+        val req = Request.Builder().url(url).header("User-Agent", Http.USER_AGENT).build()
+        Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) r.body.string() else null }
+    }.getOrNull()
 
     private fun request(text: String, from: String, to: String): String? = runCatching {
         val url = "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=${from.ifEmpty { "auto" }}&tl=$to"

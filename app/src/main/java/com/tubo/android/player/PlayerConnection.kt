@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -34,6 +35,8 @@ data class PlayerUiState(
     val availableHeights: List<Int> = emptyList(),
     val subtitles: List<SubtitleOption> = emptyList(),
     val error: String? = null,
+    /** Traduzindo a legenda para português. */
+    val translating: Boolean = false,
 )
 
 data class SubtitleOption(val label: String, val language: String?, val selected: Boolean, internal val groupIndex: Int)
@@ -195,27 +198,47 @@ class PlayerConnection(context: Context) {
     /** Pode oferecer "traduzir para português" no vídeo atual? */
     fun canTranslate(): Boolean {
         val r = _controller.value?.currentMediaItem?.mediaId?.let(PlaybackRegistry::resolved) ?: return false
-        return !r.isLocal && r.subtitles.none { it.language == "pt" && it.label.contains("traduzida") } &&
-            MediaResolver.translatedSubtitle(r.subtitles) != null
+        return !r.isLocal && r.subtitles.none { it.label.contains("traduzida") } &&
+            MediaResolver.translationSource(r.subtitles) != null
     }
 
-    /** Acrescenta a legenda traduzida e já a seleciona (recarrega na mesma posição). */
-    fun addTranslatedSubtitle() {
-        val c = _controller.value ?: return
-        val item = c.currentMediaItem ?: return
-        val r = PlaybackRegistry.resolved(item.mediaId) ?: return
-        val translated = MediaResolver.translatedSubtitle(r.subtitles) ?: return
-        PlaybackRegistry.putResolved(r.copy(subtitles = listOf(translated) + r.subtitles))
-        val position = c.currentPosition
-        val playing = c.playWhenReady
-        c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+    /**
+     * Traduz a legenda à parte, com o vídeo tocando. Quando fica pronta (num arquivo
+     * no celular), acrescenta ao vídeo e seleciona. Retorna false se não deu.
+     */
+    suspend fun addTranslatedSubtitle(): Boolean {
+        val c = _controller.value ?: return false
+        val url = c.currentMediaItem?.mediaId ?: return false
+        val r = PlaybackRegistry.resolved(url) ?: return false
+        val source = MediaResolver.translationSource(r.subtitles) ?: return false
+        _state.value = _state.value.copy(translating = true)
+        val file = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val out = java.io.File(appContext.cacheDir, "subs/" + url.hashCode().toUInt().toString(16) + "-pt.vtt")
+                out.takeIf { it.length() > 0 }
+                    ?: SubtitleTranslator.translateToFile(source.uri, source.language.substringBefore('-'), out)
+            }
+        } finally {
+            _state.value = _state.value.copy(translating = false)
+        }
+        if (file == null) return false
+        // A pessoa pode ter trocado de vídeo enquanto traduzia
+        val current = _controller.value ?: return false
+        val item = current.currentMediaItem?.takeIf { it.mediaId == url } ?: return false
+        val latest = PlaybackRegistry.resolved(url) ?: return false
+        val translated = MediaPiece.Subtitle(Uri.fromFile(file).toString(), MimeTypes.TEXT_VTT, "pt", "Português (traduzida)")
+        PlaybackRegistry.putResolved(latest.copy(subtitles = listOf(translated) + latest.subtitles.filterNot { it.label.contains("traduzida") }))
+        current.trackSelectionParameters = current.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setPreferredTextLanguage("pt")
             .build()
-        c.setMediaItem(item, position)
-        c.prepare()
-        c.playWhenReady = playing
+        val position = current.currentPosition
+        val playing = current.playWhenReady
+        current.setMediaItem(item, position)
+        current.prepare()
+        current.playWhenReady = playing
+        return true
     }
 
     /** null = desligar legendas. */

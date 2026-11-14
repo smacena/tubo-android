@@ -144,24 +144,14 @@ object MediaResolver {
     private fun pickSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> = baseSubtitles(info)
 
     /**
-     * Legenda traduzida para português (só é carregada se a pessoa escolher).
-     * null se o vídeo já tem português, não tem legendas ou a opção está desligada.
+     * Legenda de origem para traduzir para português, ou null se o vídeo já tem
+     * português feito por pessoas, não tem legendas ou a opção está desligada.
      */
-    fun translatedSubtitle(tracks: List<MediaPiece.Subtitle>): MediaPiece.Subtitle? {
+    fun translationSource(tracks: List<MediaPiece.Subtitle>): MediaPiece.Subtitle? {
         if (!com.tubo.android.data.Settings.translatedSubtitles.value || tracks.isEmpty()) return null
-        // Só esconde se já houver português feito por pessoas (a automática às vezes não carrega)
-        if (tracks.any { it.language.startsWith("pt") && !it.label.contains("automática") }) return null
-        // Prefere legenda de outro idioma feita por pessoas; senão, a automática
+        if (tracks.any { it.language.startsWith("pt") && !it.label.contains("automática") && !it.label.contains("traduzida") }) return null
         val others = tracks.filterNot { it.language.startsWith("pt") }.ifEmpty { tracks }
-        val source = others.firstOrNull { !it.label.contains("automática") } ?: others.first()
-        // O tradutor trabalha com VTT: pede o original nesse formato
-        val vttUri = source.uri.replace(Regex("&fmt=[^&#]*"), "") + "&fmt=vtt"
-        return MediaPiece.Subtitle(
-            uri = vttUri + "&tlang=pt#" + SafeSubtitleDataSource.TRANSLATE + source.language.substringBefore('-'),
-            mimeType = MimeTypes.TEXT_VTT,
-            language = "pt",
-            label = "Português (traduzida)",
-        )
+        return others.firstOrNull { !it.label.contains("automática") } ?: others.first()
     }
 
     private fun baseSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> =

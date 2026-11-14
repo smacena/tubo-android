@@ -389,8 +389,11 @@ private fun VideoDetailsList(
                 if (playerState.availableHeights.isNotEmpty()) {
                     ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
                 }
-                if (playerState.subtitles.isNotEmpty() || connection.canTranslate()) {
-                    ActionTile(Icons.Filled.Subtitles, playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas") { dialog = "subs" }
+                if (playerState.subtitles.isNotEmpty() || playerState.translating || connection.canTranslate()) {
+                    ActionTile(
+                        Icons.Filled.Subtitles,
+                        if (playerState.translating) "traduzindo…" else playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
+                    ) { if (!playerState.translating) dialog = "subs" }
                 }
                 ActionTile(
                     if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
@@ -609,7 +612,14 @@ private fun VideoDetailsList(
         "subs" -> SubtitleDialog(
             playerState.subtitles,
             canTranslate = connection.canTranslate(),
-            onTranslate = { connection.addTranslatedSubtitle(); dialog = null },
+            onTranslate = {
+                dialog = null
+                scope.launch {
+                    if (!connection.addTranslatedSubtitle()) {
+                        android.widget.Toast.makeText(context, "não foi possível traduzir esta legenda", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
             onDismiss = { dialog = null },
         ) {
             connection.selectSubtitle(it); dialog = null
