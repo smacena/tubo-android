@@ -206,56 +206,48 @@ class PlayerConnection(context: Context) {
     fun canTranslate(): Boolean {
         val url = _controller.value?.currentMediaItem?.mediaId ?: return false
         val r = PlaybackRegistry.resolved(url) ?: return false
-        return !r.isLocal && r.subtitles.none { it.label.contains("traduzida") } &&
+        return !r.isLocal && _translation.value == null &&
             MediaResolver.translationSource(subtitleTracks(url)) != null
     }
 
-    /**
-     * Traduz a legenda à parte, com o vídeo tocando. Quando fica pronta (num arquivo
-     * no celular), acrescenta ao vídeo e seleciona. Retorna false se não deu.
-     */
-    suspend fun addTranslatedSubtitle(): Boolean {
+    private val _translation = MutableStateFlow<ProgressiveTranslation?>(null)
+    /** Legenda traduzida aos poucos e desenhada pelo app (null = desligada). */
+    val translation: StateFlow<ProgressiveTranslation?> = _translation.asStateFlow()
+    private val translationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    /** Liga a legenda em português traduzida aos poucos, a partir do trecho atual. */
+    fun startTranslation(): Boolean {
         val c = _controller.value ?: return false
         val url = c.currentMediaItem?.mediaId ?: return false
-        val r = PlaybackRegistry.resolved(url) ?: return false
         val source = MediaResolver.translationSource(subtitleTracks(url)) ?: return false
-        _state.value = _state.value.copy(translating = true, translateStatus = "traduzindo…")
-        SubtitleTranslator.onStatus = { msg -> _state.value = _state.value.copy(translateStatus = msg) }
-        val file = try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val out = java.io.File(appContext.cacheDir, "subs/" + url.hashCode().toUInt().toString(16) + "-pt2.vtt")
-                out.takeIf { it.length() > 0 }
-                    ?: runCatching { SubtitleTranslator.translateToFile(source.uri, source.language.substringBefore('-'), out) }.getOrNull()
-            }
-        } finally {
-            SubtitleTranslator.onStatus = null
-            _state.value = _state.value.copy(translating = false)
+        stopTranslation()
+        // Esconde a legenda do player para não ficar duas na tela
+        c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        lastPositionMs = c.currentPosition // começa pelo trecho atual
+        val cache = java.io.File(appContext.cacheDir, "subs/" + url.hashCode().toUInt().toString(16) + "-pt3.vtt")
+        val t = ProgressiveTranslation(url, source.uri, source.language.substringBefore('-'), cache) {
+            // Lido de outra thread: usa o último valor conhecido
+            lastPositionMs
         }
-        if (file == null) return false
-        lastTranslationInfo = runCatching { "${file.readText().split("-->").size - 1} trechos" }.getOrDefault("")
-        // A pessoa pode ter trocado de vídeo enquanto traduzia
-        val current = _controller.value ?: return false
-        val item = current.currentMediaItem?.takeIf { it.mediaId == url } ?: return false
-        val latest = PlaybackRegistry.resolved(url) ?: return false
-        val translated = MediaPiece.Subtitle(Uri.fromFile(file).toString(), MimeTypes.TEXT_VTT, "pt", "Português (traduzida)")
-        val others = latest.subtitles.ifEmpty { subtitleTracks(url) }.filterNot { it.label.contains("traduzida") }
-        PlaybackRegistry.putResolved(latest.copy(subtitles = listOf(translated) + others))
-        current.trackSelectionParameters = current.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setPreferredTextLanguage("pt")
-            .build()
-        pendingSubtitleLabel = translated.label
-        val position = current.currentPosition
-        val playing = current.playWhenReady
-        current.setMediaItem(item, position)
-        current.prepare()
-        current.playWhenReady = playing
+        _translation.value = t
+        t.start(translationScope)
         return true
     }
 
+    fun stopTranslation() {
+        _translation.value?.cancel()
+        _translation.value = null
+    }
+
+    @Volatile private var lastPositionMs = 0L
+
+    /** Atualizado pela interface a cada fração de segundo (posição do vídeo). */
+    fun currentPositionMs(): Long = (_controller.value?.currentPosition ?: 0L).also { lastPositionMs = it }
+
     /** null = desligar legendas. */
     fun selectSubtitle(option: SubtitleOption?) {
+        stopTranslation()
         val c = _controller.value ?: return
         val builder = c.trackSelectionParameters.buildUpon()
         if (option == null) {
@@ -321,6 +313,7 @@ class PlayerConnection(context: Context) {
 
     private fun refresh() {
         val c = _controller.value ?: return
+        _translation.value?.let { if (it.videoUrl != c.currentMediaItem?.mediaId) stopTranslation() }
         pendingSubtitleLabel?.let { label ->
             val index = c.currentTracks.groups.indexOfFirst { g ->
                 g.type == C.TRACK_TYPE_TEXT && g.length > 0 && g.getTrackFormat(0).label == label

@@ -216,13 +216,16 @@ fun VideoScreen(
 
     // Tela cheia ou janela flutuante: só o vídeo
     if (fullscreen || inPip) {
-        VideoSurface(
-            player = controller,
-            showControls = !inPip,
-            onFullscreenToggle = if (inPip) null else onFullscreenChange,
-            fullscreen = fullscreen,
-            modifier = Modifier.fillMaxSize(),
-        )
+        Box(Modifier.fillMaxSize()) {
+            VideoSurface(
+                player = controller,
+                showControls = !inPip,
+                onFullscreenToggle = if (inPip) null else onFullscreenChange,
+                fullscreen = fullscreen,
+                modifier = Modifier.fillMaxSize(),
+            )
+            TranslatedSubtitleOverlay(connection, small = inPip, modifier = Modifier.align(Alignment.BottomCenter))
+        }
         return
     }
 
@@ -234,6 +237,7 @@ fun VideoScreen(
                 onFullscreenToggle = onFullscreenChange,
                 modifier = Modifier.fillMaxSize(),
             )
+            TranslatedSubtitleOverlay(connection, small = false, modifier = Modifier.align(Alignment.BottomCenter))
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "voltar", tint = androidx.compose.ui.graphics.Color.White)
             }
@@ -289,6 +293,8 @@ private fun VideoDetailsList(
     var dialog by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val isCurrent = playerState.mediaId == details.url
+    val translation by connection.translation.collectAsState()
+    val translationState = translation?.state?.collectAsState()?.value
     val hideShorts by Settings.hideShorts.collectAsState()
     val scope = rememberCoroutineScope()
     val videoMenu = LocalVideoMenu.current
@@ -389,11 +395,12 @@ private fun VideoDetailsList(
                 if (playerState.availableHeights.isNotEmpty()) {
                     ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
                 }
-                if (playerState.subtitles.isNotEmpty() || playerState.translating || connection.canTranslate()) {
+                if (playerState.subtitles.isNotEmpty() || translation != null || connection.canTranslate()) {
                     ActionTile(
                         Icons.Filled.Subtitles,
-                        if (playerState.translating) playerState.translateStatus else playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
-                    ) { if (!playerState.translating) dialog = "subs" }
+                        translationState?.let { if (it.done) "pt traduzida" else it.status }
+                            ?: playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
+                    ) { dialog = "subs" }
                 }
                 ActionTile(
                     if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
@@ -612,15 +619,11 @@ private fun VideoDetailsList(
         "subs" -> SubtitleDialog(
             playerState.subtitles,
             canTranslate = connection.canTranslate(),
+            translating = translation != null,
             onTranslate = {
                 dialog = null
-                scope.launch {
-                    val ok = runCatching { connection.addTranslatedSubtitle() }.getOrDefault(false)
-                    android.widget.Toast.makeText(
-                        context,
-                        if (ok) "legenda em português pronta: ${connection.lastTranslationInfo}" else "não foi possível traduzir esta legenda",
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
+                if (!connection.startTranslation()) {
+                    android.widget.Toast.makeText(context, "não foi possível traduzir esta legenda", android.widget.Toast.LENGTH_LONG).show()
                 }
             },
             onDismiss = { dialog = null },
@@ -628,6 +631,31 @@ private fun VideoDetailsList(
             connection.selectSubtitle(it); dialog = null
         }
     }
+}
+
+/** Legenda traduzida desenhada pelo app, centralizada embaixo do vídeo. */
+@Composable
+private fun TranslatedSubtitleOverlay(connection: PlayerConnection, small: Boolean, modifier: Modifier = Modifier) {
+    val translation by connection.translation.collectAsState()
+    val t = translation ?: return
+    val state by t.state.collectAsState()
+    val text by produceState<String?>(null, t, state) {
+        while (true) {
+            value = t.textAt(connection.currentPositionMs())
+            kotlinx.coroutines.delay(150)
+        }
+    }
+    val shown = text ?: return
+    Text(
+        shown,
+        color = androidx.compose.ui.graphics.Color.White,
+        style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyLarge,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier
+            .padding(bottom = if (small) 4.dp else 28.dp, start = 16.dp, end = 16.dp)
+            .background(androidx.compose.ui.graphics.Color(0xB3000000))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 /** Posição atual do player, atualizada a cada segundo (para o botão de nova nota). */
@@ -781,20 +809,26 @@ fun <T> ChoiceDialog(
 private fun SubtitleDialog(
     options: List<SubtitleOption>,
     canTranslate: Boolean,
+    translating: Boolean,
     onTranslate: () -> Unit,
     onDismiss: () -> Unit,
     onSelect: (SubtitleOption?) -> Unit,
 ) {
     // "TRANSLATE" é um marcador para a opção de traduzir
-    val translateMarker = SubtitleOption("Português (traduzir)", "pt", false, -1)
+    val translateMarker = SubtitleOption(if (translating) "Português (traduzida)" else "Português (traduzir)", "pt", translating, -1)
     val choices = listOf<Pair<String, SubtitleOption?>>("desligadas" to null) +
-        listOfNotNull(if (canTranslate) translateMarker.label to translateMarker else null) +
+        listOfNotNull(if (canTranslate || translating) translateMarker.label to translateMarker else null) +
         options.map { it.label to it }
     ChoiceDialog(
         title = "legendas",
         options = choices,
-        selected = options.firstOrNull { it.selected },
+        selected = if (translating) translateMarker else options.firstOrNull { it.selected },
         onDismiss = onDismiss,
-        onSelect = { if (it === translateMarker) onTranslate() else onSelect(it) },
+        onSelect = {
+            when {
+                it === translateMarker -> if (!translating) onTranslate() else onDismiss()
+                else -> onSelect(it)
+            }
+        },
     )
 }
