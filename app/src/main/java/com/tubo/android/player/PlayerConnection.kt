@@ -83,7 +83,9 @@ class PlayerConnection(context: Context) {
         }
         PlayerModes.setLimitReached(false)
         val podcast = PlayerModes.podcast.value
-        val resolved = PlaybackRegistry.resolved(details.url)?.takeIf { it.audioOnly == podcast }
+        val local = com.tubo.android.download.Downloads.completed(details.url)
+        val resolved = local?.let(::localMedia)?.also(PlaybackRegistry::putResolved)
+            ?: PlaybackRegistry.resolved(details.url)?.takeIf { it.audioOnly == podcast && !it.isLocal }
             ?: MediaResolver.resolve(details.info, Settings.preferredQuality(), audioOnly = podcast)
                 .also(PlaybackRegistry::putResolved)
         currentChannel = details.channelUrl
@@ -97,6 +99,34 @@ class PlayerConnection(context: Context) {
         c.prepare()
         c.play()
     }
+
+    /** Toca um download sem internet (quando não dá para buscar os detalhes do vídeo). */
+    suspend fun playOffline(download: com.tubo.android.data.db.Download) {
+        val c = _controller.value ?: return
+        val resolved = localMedia(download).also(PlaybackRegistry::putResolved)
+        val item = MediaItem.Builder()
+            .setMediaId(download.url)
+            .setUri(resolved.pieces.first().uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(download.title).setArtist(download.channelName)
+                    .setArtworkUri(download.thumbnail?.let(Uri::parse)).setIsPlayable(true).build(),
+            )
+            .build()
+        c.setMediaItem(item, com.tubo.android.data.Library.resumePosition(download.url))
+        c.prepare()
+        c.play()
+    }
+
+    private fun localMedia(d: com.tubo.android.data.db.Download) = ResolvedMedia(
+        videoUrl = d.url,
+        pieces = listOf(MediaPiece.Progressive(Uri.fromFile(java.io.File(d.filePath!!)).toString())),
+        subtitles = emptyList(),
+        height = d.height,
+        availableHeights = emptyList(),
+        durationSeconds = d.durationSeconds,
+        audioOnly = d.kind == "audio",
+        isLocal = true,
+    )
 
     /** Liga/desliga o modo podcast (só áudio) no vídeo atual, mantendo a posição. */
     suspend fun setPodcast(details: VideoDetails?, on: Boolean) {

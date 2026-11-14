@@ -81,6 +81,14 @@ object Settings {
     private val _feedMinMinutes = MutableStateFlow(0)
     val feedMinMinutes: StateFlow<Int> = _feedMinMinutes.asStateFlow()
 
+    private val _translatedSubtitles = MutableStateFlow(true)
+    /** Oferece legenda traduzida para português quando o vídeo não tem. */
+    val translatedSubtitles: StateFlow<Boolean> = _translatedSubtitles.asStateFlow()
+
+    private val _githubToken = MutableStateFlow("")
+    /** Chave de leitura do GitHub (só se o repositório for privado). */
+    val githubToken: StateFlow<String> = _githubToken.asStateFlow()
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("tubo", Context.MODE_PRIVATE)
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -98,9 +106,19 @@ object Settings {
         _dailyLimitBlocks.value = prefs.getBoolean("daily_limit_blocks", false)
         _feedBlockedWords.value = prefs.getString("feed_blocked_words", "").orEmpty()
         _feedMinMinutes.value = prefs.getInt("feed_min_minutes", 0)
+        _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
+        _githubToken.value = prefs.getString("github_token", "").orEmpty()
         _sponsorCategories.value = prefs.getStringSet("sponsor_categories", null)?.toSet()
             ?: defaultSponsorCategories()
     }
+
+    fun setTranslatedSubtitles(on: Boolean) { _translatedSubtitles.value = on; prefs.edit().putBoolean("translated_subtitles", on).apply() }
+    fun setGithubToken(token: String) { _githubToken.value = token.trim(); prefs.edit().putString("github_token", token.trim()).apply() }
+
+    /** Última vez que o app conferiu se há atualização (ms). */
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0)
+        set(value) { prefs.edit().putLong("last_update_check", value).apply() }
 
     fun setDearrowTitles(on: Boolean) { _dearrowTitles.value = on; prefs.edit().putBoolean("dearrow_titles", on).apply() }
     fun setDearrowThumbs(on: Boolean) { _dearrowThumbs.value = on; prefs.edit().putBoolean("dearrow_thumbs", on).apply() }

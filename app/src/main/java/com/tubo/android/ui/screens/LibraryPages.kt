@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.WatchLater
@@ -271,6 +272,9 @@ fun LibraryPage(onOpen: (Screen) -> Unit) {
             LibraryTile(Icons.Filled.History, "histórico", null) { onOpen(Screen.History) }
         }
         item {
+            LibraryTile(Icons.Filled.Download, "downloads", "para assistir sem internet") { onOpen(Screen.Downloads) }
+        }
+        item {
             LibraryTile(Icons.AutoMirrored.Filled.Notes, "notas", "anotações com tempo nos vídeos") { onOpen(Screen.Notes) }
         }
         items(playlists, key = { it.id }) { p ->
@@ -496,6 +500,63 @@ fun NotesScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
                             IconButton(onClick = { scope.launch { Library.deleteNote(note.id) } }) {
                                 Icon(Icons.Filled.Close, "apagar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DownloadsScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
+    val list by com.tubo.android.download.Downloads.observeAll().collectAsState(initial = emptyList())
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        BackHeader("downloads", onBack)
+        val used = list.filter { it.isDone }.sumOf { it.totalBytes }
+        if (used > 0) {
+            Text(
+                "ocupando ${"%.1f".format(used / 1_000_000_000.0)} GB",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        if (list.isEmpty()) {
+            EmptyMessage("nenhum download", "Na página de um vídeo, toque em \"baixar\".")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(list, key = { it.url }) { d ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = d.isDone) { onOpen(Screen.Video(d.url)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.width(120.dp).aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            AsyncImage(d.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(d.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onBackground)
+                            val status = when {
+                                d.isDone -> (if (d.kind == "audio") "áudio" else "${d.height}p") + " · ${"%.0f".format(d.totalBytes / 1_000_000.0)} MB"
+                                d.status == "failed" -> "falhou: ${d.error.orEmpty()}"
+                                d.totalBytes > 0 -> "baixando ${d.downloadedBytes * 100 / d.totalBytes}%"
+                                else -> "na fila"
+                            }
+                            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!d.isDone && d.status != "failed" && d.totalBytes > 0) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { d.downloadedBytes.toFloat() / d.totalBytes },
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = { scope.launch { com.tubo.android.download.Downloads.delete(context, d.url) } }) {
+                            Icon(Icons.Filled.Close, "apagar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

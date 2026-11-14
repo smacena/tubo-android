@@ -105,6 +105,28 @@ data class Note(
     val createdAt: Long,
 )
 
+/** Vídeo ou áudio baixado para assistir sem internet. */
+@Entity(tableName = "downloads")
+data class Download(
+    @PrimaryKey val url: String,
+    val title: String,
+    val thumbnail: String?,
+    val channelName: String?,
+    val durationSeconds: Long,
+    /** "video" ou "audio". */
+    val kind: String,
+    val height: Int,
+    val filePath: String?,
+    val totalBytes: Long,
+    val downloadedBytes: Long,
+    /** queued, running, done, failed. */
+    val status: String,
+    val error: String?,
+    val createdAt: Long,
+) {
+    val isDone get() = status == "done"
+}
+
 /** Playlist com a contagem de vídeos e a capa (miniatura do mais recente). */
 data class PlaylistSummary(val id: Long, val name: String, val count: Int, val thumbnail: String?)
 
@@ -258,6 +280,33 @@ interface NoteDao {
 }
 
 @Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<Download>>
+
+    @Query("SELECT * FROM downloads WHERE url = :url")
+    fun observe(url: String): Flow<Download?>
+
+    @Query("SELECT * FROM downloads WHERE url = :url")
+    suspend fun get(url: String): Download?
+
+    @Upsert
+    suspend fun upsert(download: Download)
+
+    @Query("UPDATE downloads SET downloadedBytes = :done, totalBytes = :total, status = 'running' WHERE url = :url")
+    suspend fun progress(url: String, done: Long, total: Long)
+
+    @Query("UPDATE downloads SET status = 'done', filePath = :path, totalBytes = :size, downloadedBytes = :size, error = NULL WHERE url = :url")
+    suspend fun done(url: String, path: String, size: Long)
+
+    @Query("UPDATE downloads SET status = 'failed', error = :error WHERE url = :url")
+    suspend fun failed(url: String, error: String)
+
+    @Query("DELETE FROM downloads WHERE url = :url")
+    suspend fun delete(url: String)
+}
+
+@Dao
 interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY watchedAt DESC LIMIT 1000")
     fun observe(): Flow<List<HistoryEntry>>
@@ -315,12 +364,12 @@ interface ProgressDao {
     entities = [
         Subscription::class, FeedVideo::class, WatchProgress::class,
         ChannelGroup::class, GroupMember::class, LocalPlaylist::class, PlaylistEntry::class, HistoryEntry::class,
-        Note::class,
+        Note::class, Download::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     // Atualiza o banco de quem já tem o app sem apagar nada
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class TuboDatabase : RoomDatabase() {
     abstract fun subscriptions(): SubscriptionDao
@@ -330,6 +379,7 @@ abstract class TuboDatabase : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun history(): HistoryDao
     abstract fun notes(): NoteDao
+    abstract fun downloads(): DownloadDao
 
     companion object {
         @Volatile private var instance: TuboDatabase? = null

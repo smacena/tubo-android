@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.OrientationEventListener
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity(), ActivityActions {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         connection = PlayerConnection(this).also { it.connect() }
+        lifecycleScope.launch { runCatching { com.tubo.android.data.Updater.checkDaily() } }
         handleIntent(intent)
 
         setContent {

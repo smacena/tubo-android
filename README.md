@@ -49,6 +49,13 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - **Limite diário**: avisa ou bloqueia (escolha nos ajustes)
 - **Filtros no feed**: palavras, duração mínima e silenciar canal por um tempo (toque e segure no canal)
 
+## Etapa 5
+
+- **Downloads** de vídeo (até 1080p, MP4) ou só áudio, para assistir sem internet; toca do celular automaticamente
+- **Legendas traduzidas** para português quando o vídeo não tem
+- **Aviso de atualização**: o app confere o GitHub uma vez por dia e instala a versão nova
+  (repositório público, ou chave de leitura nos ajustes se for privado)
+
 As próximas etapas estão na especificação.
 
 > **Links do YouTube no Android 12 ou mais novo:** o "Compartilhar → Tubo" funciona direto. Para

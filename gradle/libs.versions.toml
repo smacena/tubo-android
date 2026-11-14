@@ -16,6 +16,7 @@ okhttp = "5.5.1"
 coroutines = "1.11.0"
 desugar = "2.1.5"
 room = "2.8.5"
+work = "2.12.0"
 ksp = "2.3.14"
 
 [libraries]
@@ -49,6 +50,7 @@ kotlinx-coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 
 [plugins]

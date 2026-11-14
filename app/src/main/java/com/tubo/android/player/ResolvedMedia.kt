@@ -38,4 +38,6 @@ data class ResolvedMedia(
     val availableHeights: List<Int>,
     val durationSeconds: Long,
     val audioOnly: Boolean = false,
+    /** Arquivo baixado no celular. */
+    val isLocal: Boolean = false,
 )

@@ -28,6 +28,10 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Podcasts
@@ -135,9 +139,16 @@ class VideoViewModel(private val url: String) : ViewModel() {
                     PlaybackRegistry.putDetails(it)
                     details = it
                 }
-                .onFailure { error = it.friendlyMessage() }
+                .onFailure { e ->
+                    offline = com.tubo.android.download.Downloads.completed(url)
+                    if (offline == null) error = e.friendlyMessage()
+                }
         }
     }
+
+    /** Sem internet, mas o vídeo foi baixado: toca o arquivo. */
+    var offline by mutableStateOf<com.tubo.android.data.db.Download?>(null)
+        private set
 
     fun loadComments() {
         if (commentsStarted && commentsNext == null && commentsError == null) return
@@ -228,7 +239,20 @@ fun VideoScreen(
             }
         }
 
+        val offline = vm.offline
+        LaunchedEffect(offline, controller) {
+            if (offline != null && controller != null && playerState.mediaId != offline.url) connection.playOffline(offline)
+        }
         when {
+            details == null && offline != null -> Column(Modifier.padding(16.dp)) {
+                Text(offline.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    Format.joinDot(offline.channelName, "sem internet: tocando o arquivo baixado"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             details == null && vm.error != null -> ErrorMessage(vm.error!!, onRetry = vm::load)
             details == null -> Loading()
             else -> VideoDetailsList(
@@ -277,6 +301,9 @@ private fun VideoDetailsList(
     val notesFlow = remember(details.url) { Library.notesFor(details.url) }
     val notes by notesFlow.collectAsState(initial = emptyList())
     var addingNoteAt by remember { mutableStateOf<Long?>(null) }
+    val downloadFlow = remember(details.url) { com.tubo.android.download.Downloads.observe(details.url) }
+    val download by downloadFlow.collectAsState(initial = null)
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     // Comentários: carrega a primeira página ao abrir a aba e mais ao chegar no fim
     val nearEnd by remember {
@@ -375,6 +402,17 @@ private fun VideoDetailsList(
                     }
                 }
                 ActionTile(Icons.AutoMirrored.Filled.PlaylistAdd, "salvar") { videoMenu(details.toVideoItem()) }
+                val dl = download
+                ActionTile(
+                    if (dl?.isDone == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                    when {
+                        dl == null -> "baixar"
+                        dl.isDone -> "baixado"
+                        dl.status == "failed" -> "falhou"
+                        dl.totalBytes > 0 -> "${(dl.downloadedBytes * 100 / dl.totalBytes)}%"
+                        else -> "na fila"
+                    },
+                ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
                 ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
                 ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
                 ActionTile(Icons.Filled.Share, "compartilhar") {
@@ -522,6 +560,33 @@ private fun VideoDetailsList(
             selected = null,
             onDismiss = { dialog = null },
         ) { connection.seekTo(it * 1000L); dialog = null }
+        "download" -> {
+            val heights = details.info.videoOnlyStreams.orEmpty()
+                .filter { it.codec?.startsWith("avc1") == true && it.height in 1..1080 }
+                .map { it.height }.distinct().sortedDescending()
+            ChoiceDialog(
+                title = "baixar",
+                options = heights.map { "vídeo ${it}p" to it } + ("vídeo (qualidade básica)" to 360).takeIf { heights.isEmpty() }.let { listOfNotNull(it) } + ("só áudio" to 0),
+                selected = null,
+                onDismiss = { dialog = null },
+            ) { h ->
+                dialog = null
+                if (android.os.Build.VERSION.SDK_INT >= 33) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                scope.launch { com.tubo.android.download.Downloads.start(context, details.toVideoItem(), h) }
+            }
+        }
+        "downloaded" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(if (download?.isDone == true) "baixado" else "baixando") },
+            text = { Text(if (download?.isDone == true) "Este vídeo toca do celular, sem gastar internet." else "O download continua mesmo com o app fechado.") },
+            confirmButton = { TextButton(onClick = { dialog = null }) { Text("ok") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    dialog = null
+                    scope.launch { com.tubo.android.download.Downloads.delete(context, details.url) }
+                }) { Text(if (download?.isDone == true) "apagar download" else "cancelar") }
+            },
+        )
         "sleep" -> ChoiceDialog(
             title = "timer para dormir",
             options = listOf("desligado" to 0, "15 min" to 15, "30 min" to 30, "45 min" to 45, "1 hora" to 60, "1h30" to 90),

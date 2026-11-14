@@ -2,7 +2,9 @@
 
 package com.tubo.android.player
 
+import android.content.Context
 import android.net.Uri
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSource
@@ -21,10 +23,11 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
  * Monta a mídia de cada item a partir do que o [PlaybackRegistry] já preparou:
  * junta vídeo + áudio (+ legendas) num único MediaSource.
  */
-class TuboMediaSourceFactory : MediaSource.Factory {
+class TuboMediaSourceFactory(context: Context) : MediaSource.Factory {
 
+    // OkHttp para a internet; DefaultDataSource também abre arquivos baixados (file://)
     private val dataSourceFactory: DataSource.Factory =
-        OkHttpDataSource.Factory(YoutubeStreamInterceptor.mediaClient)
+        DefaultDataSource.Factory(context, OkHttpDataSource.Factory(YoutubeStreamInterceptor.mediaClient))
 
     private var dashFactory = DashMediaSource.Factory(
         DefaultDashChunkSource.Factory(dataSourceFactory),

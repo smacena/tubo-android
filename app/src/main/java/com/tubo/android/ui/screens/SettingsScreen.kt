@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.tubo.android.data.Backup
+import com.tubo.android.data.Updater
 import com.tubo.android.data.Library
 import com.tubo.android.data.Settings
 import com.tubo.android.ui.components.ImportDialog
@@ -69,6 +70,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     val feedMin by Settings.feedMinMinutes.collectAsState()
     val dearrowTitles by Settings.dearrowTitles.collectAsState()
     val dearrowThumbs by Settings.dearrowThumbs.collectAsState()
+    val translatedSubs by Settings.translatedSubtitles.collectAsState()
+    val githubToken by Settings.githubToken.collectAsState()
+    val updateState by Updater.state.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
@@ -119,6 +123,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
         SwitchRow("janela flutuante ao sair do app", "Ao apertar o botão de início com um vídeo tocando", autoPip, Settings::setAutoPip)
 
+        SwitchRow("legendas traduzidas", "Oferece legenda em português quando o vídeo não tem", translatedSubs, Settings::setTranslatedSubtitles)
         SwitchRow("lembrar velocidade por canal", "Cada canal volta na velocidade que você usou nele", speedPerChannel, Settings::setSpeedPerChannel)
 
         Section("controle do tempo")
@@ -194,6 +199,21 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
 
+        Section("atualizações")
+        SettingRow(
+            "procurar atualização",
+            when (val u = updateState) {
+                is Updater.State.Checking -> "conferindo…"
+                is Updater.State.UpToDate -> "você tem a versão mais nova (${BuildConfig.VERSION_NAME})"
+                is Updater.State.Error -> u.message
+                else -> "versão atual: ${BuildConfig.VERSION_NAME}"
+            },
+        ) { scope.launch { Updater.check() } }
+        SettingRow(
+            "chave de acesso do GitHub",
+            if (githubToken.isEmpty()) "não precisa se o repositório for público" else "configurada",
+        ) { dialog = "token" }
+
         Section("sobre")
         Text(
             "Tubo ${BuildConfig.VERSION_NAME}\nSem anúncios, sem conta, sem rastreamento. Usa o NewPipeExtractor (GPLv3).",
@@ -215,6 +235,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     when (dialog) {
+        "token" -> com.tubo.android.ui.components.TextInputDialog(
+            "chave de acesso (só leitura)", initial = githubToken, confirmLabel = "salvar", onDismiss = { dialog = null },
+        ) { Settings.setGithubToken(it); dialog = null }
         "limit" -> ChoiceDialog(
             "limite diário",
             listOf("sem limite" to 0, "15 min" to 15, "30 min" to 30, "45 min" to 45, "1 hora" to 60, "1h30" to 90, "2 horas" to 120, "3 horas" to 180),

@@ -33,6 +33,7 @@ import com.tubo.android.ui.components.VideoMenuDialog
 import com.tubo.android.ui.screens.HistoryScreen
 import com.tubo.android.ui.screens.LocalPlaylistScreen
 import com.tubo.android.ui.screens.NotesScreen
+import com.tubo.android.ui.screens.DownloadsScreen
 import com.tubo.android.ui.screens.ChannelScreen
 import com.tubo.android.ui.screens.HomeScreen
 import com.tubo.android.ui.screens.PlaylistScreen
@@ -98,6 +99,7 @@ fun AppRoot(
                         Screen.Settings -> SettingsScreen(onBack = { navigator.back() })
                         Screen.History -> HistoryScreen(onBack = { navigator.back() }, onOpenItem = openItem)
                         Screen.Notes -> NotesScreen(onBack = { navigator.back() }, onOpen = navigator::open)
+                        Screen.Downloads -> DownloadsScreen(onBack = { navigator.back() }, onOpen = navigator::open)
                         is Screen.LocalPlaylist -> LocalPlaylistScreen(screen.id, onBack = { navigator.back() }, onOpenItem = openItem)
                         is Screen.Channel -> ChannelScreen(screen.url, onBack = { navigator.back() }, onOpenItem = openItem)
                         is Screen.Playlist -> PlaylistScreen(screen.url, onBack = { navigator.back() }, onOpenItem = openItem)
@@ -119,6 +121,7 @@ fun AppRoot(
         }
 
         menuVideo?.let { VideoMenuDialog(it, onDismiss = { menuVideo = null }) }
+        com.tubo.android.ui.components.UpdateDialog()
 
         val current = entry.screen
         val showMini = !immersive && playerState.mediaId != null &&
