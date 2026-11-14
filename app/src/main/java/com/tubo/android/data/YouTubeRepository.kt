@@ -1,0 +1,211 @@
+package com.tubo.android.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.Image
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.StreamingService
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
+import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.Description
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
+
+/** Tudo que o app pede ao YouTube passa por aqui (sempre fora da thread principal). */
+object YouTubeRepository {
+
+    private val yt: StreamingService get() = ServiceList.YouTube
+
+    // ---------- Busca ----------
+
+    class SearchHandle internal constructor(internal val query: SearchQueryHandler)
+
+    suspend fun search(query: String, filter: SearchFilter): Pair<SearchHandle, ItemsPage<ListItem>> =
+        io {
+            val contentFilter = when (filter) {
+                SearchFilter.VIDEOS -> YoutubeSearchQueryHandlerFactory.VIDEOS
+                SearchFilter.CHANNELS -> YoutubeSearchQueryHandlerFactory.CHANNELS
+                SearchFilter.PLAYLISTS -> YoutubeSearchQueryHandlerFactory.PLAYLISTS
+            }
+            val handler = yt.searchQHFactory.fromQuery(query, listOf(contentFilter), "")
+            val info = SearchInfo.getInfo(yt, handler)
+            SearchHandle(handler) to ItemsPage(info.relatedItems.mapNotNull(::toListItem), info.nextPage)
+        }
+
+    suspend fun searchMore(handle: SearchHandle, page: Page): ItemsPage<ListItem> = io {
+        val result = SearchInfo.getMoreItems(yt, handle.query, page)
+        ItemsPage(result.items.mapNotNull(::toListItem), result.nextPage)
+    }
+
+    suspend fun suggestions(query: String): List<String> = io {
+        runCatching { yt.suggestionExtractor.suggestionList(query) }.getOrDefault(emptyList())
+    }
+
+    // ---------- Vídeo ----------
+
+    suspend fun video(url: String): VideoDetails = io {
+        val info = StreamInfo.getInfo(yt, url)
+        VideoDetails(
+            url = info.url,
+            title = info.name,
+            channelName = info.uploaderName.orEmpty(),
+            channelUrl = info.uploaderUrl.orEmpty(),
+            channelAvatar = info.uploaderAvatars.best(small = true),
+            subscriberCount = info.uploaderSubscriberCount,
+            viewCount = info.viewCount,
+            likeCount = info.likeCount,
+            uploadedText = info.textualUploadDate,
+            description = info.description.toHtml(),
+            thumbnail = info.thumbnails.best(),
+            durationSeconds = info.duration,
+            isLive = info.streamType == StreamType.LIVE_STREAM ||
+                info.streamType == StreamType.AUDIO_LIVE_STREAM,
+            related = info.relatedItems.mapNotNull(::toListItem),
+            chapters = info.streamSegments.map { Chapter(it.title, it.startTimeSeconds) },
+            info = info,
+        )
+    }
+
+    // ---------- Comentários ----------
+
+    class CommentsHandle internal constructor(internal val info: CommentsInfo)
+
+    /** Retorna null quando os comentários estão desativados. */
+    suspend fun comments(videoUrl: String): Pair<CommentsHandle, ItemsPage<Comment>>? = io {
+        val info = CommentsInfo.getInfo(yt, videoUrl)
+        if (info.isCommentsDisabled) {
+            null
+        } else {
+            CommentsHandle(info) to ItemsPage(info.relatedItems.map(::toComment), info.nextPage)
+        }
+    }
+
+    suspend fun commentsMore(handle: CommentsHandle, page: Page): ItemsPage<Comment> = io {
+        val result = CommentsInfo.getMoreItems(yt, handle.info, page)
+        ItemsPage(result.items.map(::toComment), result.nextPage)
+    }
+
+    // ---------- Canal ----------
+
+    suspend fun channel(url: String): ChannelDetails = io {
+        val info = ChannelInfo.getInfo(yt, url)
+        val videosTab = info.tabs.firstOrNull { ChannelTabs.VIDEOS in it.contentFilters }
+        val page = videosTab?.let { tab ->
+            val tabInfo = ChannelTabInfo.getInfo(yt, tab)
+            ItemsPage(tabInfo.relatedItems.mapNotNull(::toListItem), tabInfo.nextPage)
+        } ?: ItemsPage(emptyList(), null)
+        ChannelDetails(
+            url = info.url,
+            name = info.name,
+            avatar = info.avatars.best(small = true),
+            banner = info.banners.best(),
+            subscriberCount = info.subscriberCount,
+            description = info.description,
+            videos = page,
+            videosTab = videosTab,
+        )
+    }
+
+    suspend fun channelMore(tab: ListLinkHandler, page: Page): ItemsPage<ListItem> = io {
+        val result = ChannelTabInfo.getMoreItems(yt, tab, page)
+        ItemsPage(result.items.mapNotNull(::toListItem), result.nextPage)
+    }
+
+    // ---------- Playlist ----------
+
+    suspend fun playlist(url: String): PlaylistDetails = io {
+        val info = PlaylistInfo.getInfo(yt, url)
+        PlaylistDetails(
+            url = info.url,
+            name = info.name,
+            channelName = info.uploaderName,
+            videoCount = info.streamCount,
+            thumbnail = info.thumbnails.best(),
+            videos = ItemsPage(info.relatedItems.mapNotNull(::toListItem), info.nextPage),
+        )
+    }
+
+    suspend fun playlistMore(url: String, page: Page): ItemsPage<ListItem> = io {
+        val result = PlaylistInfo.getMoreItems(yt, url, page)
+        ItemsPage(result.items.mapNotNull(::toListItem), result.nextPage)
+    }
+
+    // ---------- Conversões ----------
+
+    private fun toListItem(item: InfoItem): ListItem? = when (item) {
+        is StreamInfoItem -> VideoItem(
+            url = item.url,
+            title = item.name,
+            thumbnail = item.thumbnails.best(),
+            channelName = item.uploaderName,
+            channelUrl = item.uploaderUrl,
+            durationSeconds = item.duration,
+            viewCount = item.viewCount,
+            uploadedText = item.textualUploadDate,
+            isLive = item.streamType == StreamType.LIVE_STREAM ||
+                item.streamType == StreamType.AUDIO_LIVE_STREAM,
+            isShort = item.isShortFormContent || item.url.contains("/shorts/"),
+        )
+        is ChannelInfoItem -> ChannelItem(
+            url = item.url,
+            title = item.name,
+            thumbnail = item.thumbnails.best(small = true),
+            subscriberCount = item.subscriberCount,
+            videoCount = item.streamCount,
+        )
+        is PlaylistInfoItem -> PlaylistItem(
+            url = item.url,
+            title = item.name,
+            thumbnail = item.thumbnails.best(),
+            channelName = item.uploaderName,
+            videoCount = item.streamCount,
+        )
+        else -> null
+    }
+
+    private fun toComment(item: CommentsInfoItem) = Comment(
+        author = item.uploaderName.orEmpty(),
+        authorAvatar = item.uploaderAvatars.best(small = true),
+        text = item.commentText.toHtml(),
+        likes = item.likeCount,
+        whenText = item.textualUploadDate,
+        pinned = item.isPinned,
+        replyCount = item.replyCount,
+    )
+
+    /** Escolhe a imagem: a maior (ou uma pequena, para avatares). */
+    private fun List<Image>.best(small: Boolean = false): String? {
+        if (isEmpty()) return null
+        val sorted = sortedBy { it.height }
+        return if (small) {
+            (sorted.firstOrNull { it.height >= 88 } ?: sorted.last()).url
+        } else {
+            (sorted.lastOrNull { it.height in 1..720 } ?: sorted.last()).url
+        }
+    }
+
+    /** Converte qualquer tipo de descrição para HTML, que a interface sabe mostrar. */
+    private fun Description?.toHtml(): String {
+        if (this == null) return ""
+        val text = content()
+        return when (type()) {
+            Description.Type.HTML -> text
+            else -> android.text.TextUtils.htmlEncode(text).replace("\n", "<br>")
+        }
+    }
+
+    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+}

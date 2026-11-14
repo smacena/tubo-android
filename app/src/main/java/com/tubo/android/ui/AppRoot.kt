@@ -1,0 +1,117 @@
+package com.tubo.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.tubo.android.data.ChannelItem
+import com.tubo.android.data.LinkResolver
+import com.tubo.android.data.ListItem
+import com.tubo.android.data.PlaylistItem
+import com.tubo.android.data.VideoItem
+import com.tubo.android.player.PlayerConnection
+import com.tubo.android.ui.components.MiniPlayer
+import com.tubo.android.ui.screens.ChannelScreen
+import com.tubo.android.ui.screens.HomeScreen
+import com.tubo.android.ui.screens.PlaylistScreen
+import com.tubo.android.ui.screens.SettingsScreen
+import com.tubo.android.ui.screens.VideoScreen
+
+/** Ações que dependem da Activity (janela flutuante, segundo plano, tela cheia). */
+interface ActivityActions {
+    fun setFullscreen(on: Boolean)
+    fun playInBackground()
+    fun enterPip()
+}
+
+@Composable
+fun AppRoot(
+    navigator: Navigator,
+    connection: PlayerConnection,
+    fullscreen: Boolean,
+    inPip: Boolean,
+    actions: ActivityActions,
+) {
+    val entry = navigator.current
+    val saveableState = rememberSaveableStateHolder()
+    val playerState by connection.state.collectAsState()
+
+    BackHandler(enabled = fullscreen || navigator.stack.size > 1) {
+        if (fullscreen) actions.setFullscreen(false) else navigator.back()
+    }
+
+    val openItem: (ListItem) -> Unit = { item ->
+        when (item) {
+            is VideoItem -> navigator.open(Screen.Video(LinkResolver.canonicalVideoUrl(item.url)))
+            is ChannelItem -> navigator.open(Screen.Channel(item.url))
+            is PlaylistItem -> navigator.open(Screen.Playlist(item.url))
+        }
+    }
+
+    val immersive = fullscreen || inPip
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(if (immersive) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background)
+            .then(if (immersive) Modifier else Modifier.safeDrawingPadding()),
+    ) {
+        Box(Modifier.weight(1f)) {
+            saveableState.SaveableStateProvider(entry.key) {
+                CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
+                    when (val screen = entry.screen) {
+                        Screen.Home -> HomeScreen(
+                            onOpenItem = openItem,
+                            onOpenSettings = { navigator.open(Screen.Settings) },
+                            onOpenLink = { text ->
+                                val s = LinkResolver.extractUrl(text)?.let(LinkResolver::screenFor)
+                                if (s != null) navigator.open(s)
+                                s != null
+                            },
+                        )
+                        Screen.Settings -> SettingsScreen(onBack = { navigator.back() })
+                        is Screen.Channel -> ChannelScreen(screen.url, onBack = { navigator.back() }, onOpenItem = openItem)
+                        is Screen.Playlist -> PlaylistScreen(screen.url, onBack = { navigator.back() }, onOpenItem = openItem)
+                        is Screen.Video -> VideoScreen(
+                            url = screen.url,
+                            connection = connection,
+                            fullscreen = fullscreen,
+                            inPip = inPip,
+                            onFullscreenChange = actions::setFullscreen,
+                            onBack = { navigator.back() },
+                            onOpen = navigator::open,
+                            onOpenItem = openItem,
+                            onBackgroundPlay = actions::playInBackground,
+                            onEnterPip = actions::enterPip,
+                        )
+                    }
+                }
+            }
+        }
+
+        val current = entry.screen
+        val showMini = !immersive && playerState.mediaId != null &&
+            !(current is Screen.Video && current.url == playerState.mediaId)
+        AnimatedVisibility(showMini, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            MiniPlayer(
+                state = playerState,
+                onOpen = { playerState.mediaId?.let { navigator.open(Screen.Video(it)) } },
+                onTogglePlay = connection::togglePlay,
+                onClose = connection::stop,
+            )
+        }
+    }
+}

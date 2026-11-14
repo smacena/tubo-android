@@ -1,0 +1,184 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.tubo.android.player
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+import com.tubo.android.data.Settings
+import com.tubo.android.data.VideoDetails
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Estado do player que a interface observa. */
+data class PlayerUiState(
+    val mediaId: String? = null,
+    val title: String? = null,
+    val channel: String? = null,
+    val artwork: String? = null,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val speed: Float = 1f,
+    val height: Int = 0,
+    val availableHeights: List<Int> = emptyList(),
+    val subtitles: List<SubtitleOption> = emptyList(),
+    val error: String? = null,
+)
+
+data class SubtitleOption(val label: String, val language: String?, val selected: Boolean, internal val groupIndex: Int)
+
+/** Liga a interface ao [PlaybackService] (mesmo processo) através de um MediaController. */
+class PlayerConnection(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val _controller = MutableStateFlow<MediaController?>(null)
+    val controller: StateFlow<MediaController?> = _controller.asStateFlow()
+
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onPlayerError(error: PlaybackException) {
+            _state.value = _state.value.copy(error = error.localizedMessage ?: error.errorCodeName)
+        }
+    }
+
+    fun connect() {
+        if (_controller.value != null) return
+        val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
+        val future = MediaController.Builder(appContext, token).buildAsync()
+        future.addListener({
+            val c = runCatching { future.get() }.getOrNull() ?: return@addListener
+            c.addListener(listener)
+            _controller.value = c
+            refresh()
+        }, MoreExecutors.directExecutor())
+    }
+
+    fun release() {
+        _controller.value?.run {
+            removeListener(listener)
+            release()
+        }
+        _controller.value = null
+    }
+
+    /** Começa a tocar um vídeo (busca os streams na qualidade padrão da rede atual). */
+    suspend fun play(details: VideoDetails, startPositionMs: Long = 0) {
+        val resolved = PlaybackRegistry.resolved(details.url)
+            ?: MediaResolver.resolve(details.info, Settings.preferredQuality())
+                .also(PlaybackRegistry::putResolved)
+        val c = _controller.value ?: return
+        _state.value = _state.value.copy(error = null)
+        c.setMediaItem(mediaItemFor(details, resolved), startPositionMs)
+        c.prepare()
+        c.play()
+    }
+
+    /** Troca a qualidade mantendo a posição. */
+    suspend fun changeQuality(details: VideoDetails, height: Int) {
+        val c = _controller.value ?: return
+        val position = c.currentPosition
+        val wasPlaying = c.playWhenReady
+        val resolved = MediaResolver.resolve(details.info, height).also(PlaybackRegistry::putResolved)
+        c.setMediaItem(mediaItemFor(details, resolved), position)
+        c.prepare()
+        c.playWhenReady = wasPlaying
+    }
+
+    fun setSpeed(speed: Float) {
+        _controller.value?.setPlaybackSpeed(speed)
+    }
+
+    fun togglePlay() {
+        val c = _controller.value ?: return
+        if (c.isPlaying) c.pause() else {
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
+            c.play()
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        _controller.value?.seekTo(positionMs)
+    }
+
+    fun stop() {
+        _controller.value?.run {
+            stop()
+            clearMediaItems()
+        }
+    }
+
+    fun pause() {
+        _controller.value?.pause()
+    }
+
+    /** null = desligar legendas. */
+    fun selectSubtitle(option: SubtitleOption?) {
+        val c = _controller.value ?: return
+        val builder = c.trackSelectionParameters.buildUpon()
+        if (option == null) {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        } else {
+            val group = c.currentTracks.groups.getOrNull(option.groupIndex) ?: return
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+        }
+        c.trackSelectionParameters = builder.build()
+    }
+
+    private fun refresh() {
+        val c = _controller.value ?: return
+        val item = c.currentMediaItem
+        val resolved = item?.mediaId?.let(PlaybackRegistry::resolved)
+        val subtitles = c.currentTracks.groups.mapIndexedNotNull { index, group ->
+            if (group.type != C.TRACK_TYPE_TEXT || group.length == 0) return@mapIndexedNotNull null
+            val format = group.getTrackFormat(0)
+            SubtitleOption(
+                label = format.label ?: format.language ?: "Legenda",
+                language = format.language,
+                selected = group.isSelected,
+                groupIndex = index,
+            )
+        }
+        _state.value = _state.value.copy(
+            mediaId = item?.mediaId,
+            title = item?.mediaMetadata?.title?.toString(),
+            channel = item?.mediaMetadata?.artist?.toString(),
+            artwork = item?.mediaMetadata?.artworkUri?.toString(),
+            isPlaying = c.isPlaying,
+            isBuffering = c.playbackState == Player.STATE_BUFFERING,
+            speed = c.playbackParameters.speed,
+            height = resolved?.height ?: 0,
+            availableHeights = resolved?.availableHeights.orEmpty(),
+            subtitles = subtitles,
+        )
+    }
+
+    private fun mediaItemFor(details: VideoDetails, resolved: ResolvedMedia): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(details.url)
+            .setUri(resolved.pieces.first().uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(details.title)
+                    .setArtist(details.channelName)
+                    .setArtworkUri(details.thumbnail?.let(Uri::parse))
+                    .setIsPlayable(true)
+                    .build(),
+            )
+            .build()
+}

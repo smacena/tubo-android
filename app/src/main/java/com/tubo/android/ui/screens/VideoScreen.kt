@@ -1,0 +1,564 @@
+package com.tubo.android.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.tubo.android.data.Comment
+import com.tubo.android.data.LinkResolver
+import com.tubo.android.data.ListItem
+import com.tubo.android.data.VideoDetails
+import com.tubo.android.data.YouTubeRepository
+import com.tubo.android.player.PlaybackRegistry
+import com.tubo.android.player.PlayerConnection
+import com.tubo.android.player.PlayerUiState
+import com.tubo.android.player.SubtitleOption
+import com.tubo.android.ui.Format
+import com.tubo.android.ui.Screen
+import com.tubo.android.ui.components.ErrorMessage
+import com.tubo.android.ui.components.ListItemRow
+import com.tubo.android.ui.components.Loading
+import com.tubo.android.ui.components.PivotHeaders
+import com.tubo.android.ui.components.VideoSurface
+import com.tubo.android.ui.components.friendlyMessage
+import kotlinx.coroutines.launch
+import org.schabi.newpipe.extractor.Page
+
+class VideoViewModel(private val url: String) : ViewModel() {
+    var details by mutableStateOf<VideoDetails?>(PlaybackRegistry.details(url))
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var playError by mutableStateOf<String?>(null)
+
+    val comments = mutableStateListOf<Comment>()
+    var commentsLoading by mutableStateOf(false)
+        private set
+    var commentsDisabled by mutableStateOf(false)
+        private set
+    var commentsError by mutableStateOf<String?>(null)
+        private set
+    private var commentsHandle: YouTubeRepository.CommentsHandle? = null
+    private var commentsNext: Page? = null
+    private var commentsStarted = false
+
+    init {
+        if (details == null) load()
+    }
+
+    fun load() {
+        error = null
+        viewModelScope.launch {
+            runCatching { YouTubeRepository.video(url) }
+                .onSuccess {
+                    PlaybackRegistry.putDetails(it)
+                    details = it
+                }
+                .onFailure { error = it.friendlyMessage() }
+        }
+    }
+
+    fun loadComments() {
+        if (commentsStarted && commentsNext == null && commentsError == null) return
+        if (commentsLoading) return
+        commentsLoading = true
+        commentsError = null
+        viewModelScope.launch {
+            runCatching {
+                val handle = commentsHandle
+                val next = commentsNext
+                if (handle != null && next != null) {
+                    YouTubeRepository.commentsMore(handle, next)
+                } else if (!commentsStarted) {
+                    val first = YouTubeRepository.comments(url)
+                    if (first == null) {
+                        commentsDisabled = true
+                        null
+                    } else {
+                        commentsHandle = first.first
+                        first.second
+                    }
+                } else {
+                    null
+                }
+            }.onSuccess { page ->
+                commentsStarted = true
+                if (page != null) {
+                    comments.addAll(page.items)
+                    commentsNext = page.next
+                } else {
+                    commentsNext = null
+                }
+            }.onFailure { commentsError = it.friendlyMessage() }
+            commentsLoading = false
+        }
+    }
+}
+
+@Composable
+fun VideoScreen(
+    url: String,
+    connection: PlayerConnection,
+    fullscreen: Boolean,
+    inPip: Boolean,
+    onFullscreenChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onOpen: (Screen) -> Unit,
+    onOpenItem: (ListItem) -> Unit,
+    onBackgroundPlay: () -> Unit,
+    onEnterPip: () -> Unit,
+) {
+    val vm: VideoViewModel = viewModel { VideoViewModel(url) }
+    val controller by connection.controller.collectAsState()
+    val playerState by connection.state.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    // Começa a tocar quando os detalhes chegam (se este vídeo ainda não é o atual)
+    val details = vm.details
+    LaunchedEffect(details, controller) {
+        if (details != null && controller != null && playerState.mediaId != details.url) {
+            runCatching { connection.play(details) }
+                .onFailure { vm.playError = it.friendlyMessage() }
+        }
+    }
+
+    // Tela cheia ou janela flutuante: só o vídeo
+    if (fullscreen || inPip) {
+        VideoSurface(
+            player = controller,
+            showControls = !inPip,
+            onFullscreenToggle = if (inPip) null else onFullscreenChange,
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            VideoSurface(
+                player = controller,
+                showControls = true,
+                onFullscreenToggle = onFullscreenChange,
+                modifier = Modifier.fillMaxSize(),
+            )
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "voltar", tint = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+
+        when {
+            details == null && vm.error != null -> ErrorMessage(vm.error!!, onRetry = vm::load)
+            details == null -> Loading()
+            else -> VideoDetailsList(
+                details = details,
+                vm = vm,
+                playerState = playerState,
+                connection = connection,
+                onOpen = onOpen,
+                onOpenItem = onOpenItem,
+                onBackgroundPlay = onBackgroundPlay,
+                onEnterPip = onEnterPip,
+                onChangeQuality = { h -> scope.launch { runCatching { connection.changeQuality(details, h) } } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailsList(
+    details: VideoDetails,
+    vm: VideoViewModel,
+    playerState: PlayerUiState,
+    connection: PlayerConnection,
+    onOpen: (Screen) -> Unit,
+    onOpenItem: (ListItem) -> Unit,
+    onBackgroundPlay: () -> Unit,
+    onEnterPip: () -> Unit,
+    onChangeQuality: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    var tab by remember { mutableStateOf(0) }
+    var descriptionExpanded by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val isCurrent = playerState.mediaId == details.url
+
+    // Comentários: carrega a primeira página ao abrir a aba e mais ao chegar no fim
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 4
+        }
+    }
+    LaunchedEffect(tab, vm.comments.size) {
+        if (tab == 1) snapshotFlow { nearEnd }.collect { if (it) vm.loadComments() }
+    }
+
+    val linkColor = MaterialTheme.colorScheme.primary
+    val description = remember(details.description) {
+        AnnotatedString.fromHtml(
+            details.description,
+            linkStyles = TextLinkStyles(SpanStyle(color = linkColor)),
+            linkInteractionListener = { link ->
+                val target = (link as? LinkAnnotation.Url)?.url ?: return@fromHtml
+                handleLink(target, details, connection, onOpen) { uriHandler.openUri(it) }
+            },
+        )
+    }
+
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        item(key = "title") {
+            Column(Modifier.padding(16.dp)) {
+                Text(details.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    Format.joinDot(
+                        if (details.isLive) "ao vivo" else Format.views(details.viewCount),
+                        details.uploadedText,
+                        if (details.likeCount > 0) "${Format.compact(details.likeCount)} curtidas" else null,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                (vm.playError ?: playerState.error?.takeIf { isCurrent })?.let {
+                    Text(
+                        "não foi possível tocar: $it",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+
+        item(key = "actions") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
+                if (playerState.availableHeights.isNotEmpty()) {
+                    ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
+                }
+                if (playerState.subtitles.isNotEmpty()) {
+                    ActionTile(Icons.Filled.Subtitles, playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas") { dialog = "subs" }
+                }
+                ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
+                ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
+                ActionTile(Icons.Filled.Share, "compartilhar") {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, details.title)
+                        .putExtra(Intent.EXTRA_TEXT, details.url)
+                    context.startActivity(Intent.createChooser(send, "compartilhar"))
+                }
+            }
+        }
+
+        item(key = "channel") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = details.channelUrl.isNotEmpty()) { onOpen(Screen.Channel(details.channelUrl)) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AsyncImage(
+                    model = details.channelAvatar,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(details.channelName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                    if (details.subscriberCount >= 0) {
+                        Text(Format.subscribers(details.subscriberCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        if (details.description.isNotBlank()) {
+            item(key = "description") {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { descriptionExpanded = !descriptionExpanded }
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (descriptionExpanded) "mostrar menos" else "mostrar mais",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+
+        item(key = "pivot") {
+            PivotHeaders(
+                titles = listOf("relacionados", "comentários"),
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+            )
+        }
+
+        if (tab == 0) {
+            items(details.related, key = { "r|" + it.url }) { item -> ListItemRow(item, onOpenItem) }
+        } else {
+            when {
+                vm.commentsDisabled -> item { InfoLine("os comentários estão desativados neste vídeo") }
+                vm.comments.isEmpty() && vm.commentsError != null -> item {
+                    ErrorMessage(vm.commentsError!!, onRetry = vm::loadComments)
+                }
+                else -> items(vm.comments.size) { i -> CommentRow(vm.comments[i]) }
+            }
+            if (vm.commentsLoading) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+
+    when (dialog) {
+        "speed" -> SpeedDialog(playerState.speed, onDismiss = { dialog = null }) { connection.setSpeed(it) }
+        "quality" -> ChoiceDialog(
+            title = "qualidade",
+            options = playerState.availableHeights.sortedDescending().map { "${it}p" to it },
+            selected = playerState.height,
+            onDismiss = { dialog = null },
+        ) { onChangeQuality(it); dialog = null }
+        "subs" -> SubtitleDialog(playerState.subtitles, onDismiss = { dialog = null }) {
+            connection.selectSubtitle(it); dialog = null
+        }
+    }
+}
+
+/** Links da descrição: tempos pulam no vídeo, links do YouTube abrem no app, o resto no navegador. */
+private fun handleLink(
+    url: String,
+    details: VideoDetails,
+    connection: PlayerConnection,
+    onOpen: (Screen) -> Unit,
+    openExternal: (String) -> Unit,
+) {
+    val screen = LinkResolver.screenFor(url)
+    if (screen is Screen.Video && screen.url == details.url) {
+        val t = Uri.parse(url).getQueryParameter("t")?.removeSuffix("s")?.toLongOrNull()
+        if (t != null) {
+            connection.seekTo(t * 1000)
+            return
+        }
+    }
+    if (screen != null) onOpen(screen) else runCatching { openExternal(url) }
+}
+
+@Composable
+private fun ActionTile(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .border(1.dp, MaterialTheme.colorScheme.outline)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
+    }
+}
+
+@Composable
+private fun InfoLine(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun CommentRow(comment: Comment) {
+    val text = remember(comment.text) { AnnotatedString.fromHtml(comment.text) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AsyncImage(
+            model = comment.authorAvatar,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                Format.joinDot(if (comment.pinned) "📌 ${comment.author}" else comment.author, comment.whenText),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(top = 2.dp))
+            val extra = Format.joinDot(
+                if (comment.likes > 0) "👍 ${Format.compact(comment.likes.toLong())}" else null,
+                if (comment.replyCount > 0) "${comment.replyCount} respostas" else null,
+            )
+            if (extra.isNotEmpty()) {
+                Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+private val SPEED_PRESETS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+
+@Composable
+private fun SpeedDialog(current: Float, onDismiss: () -> Unit, onChange: (Float) -> Unit) {
+    var value by remember { mutableFloatStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("velocidade: ${Format.speed(value)}") },
+        text = {
+            Column {
+                Slider(
+                    value = value,
+                    onValueChange = { value = (Math.round(it * 20) / 20f).coerceIn(0.25f, 3f) },
+                    onValueChangeFinished = { onChange(value) },
+                    valueRange = 0.25f..3f,
+                    colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary),
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SPEED_PRESETS.forEach { s ->
+                        val selected = s == value
+                        Text(
+                            Format.speed(s),
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { value = s; onChange(s) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("ok") } },
+    )
+}
+
+@Composable
+fun <T> ChoiceDialog(
+    title: String,
+    options: List<Pair<String, T>>,
+    selected: T?,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            LazyColumn {
+                items(options) { (label, value) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = value == selected, onClick = { onSelect(value) })
+                        Text(label, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("fechar") } },
+    )
+}
+
+@Composable
+private fun SubtitleDialog(options: List<SubtitleOption>, onDismiss: () -> Unit, onSelect: (SubtitleOption?) -> Unit) {
+    val choices = listOf<Pair<String, SubtitleOption?>>("desligadas" to null) + options.map { it.label to it }
+    ChoiceDialog(
+        title = "legendas",
+        options = choices,
+        selected = options.firstOrNull { it.selected },
+        onDismiss = onDismiss,
+        onSelect = onSelect,
+    )
+}

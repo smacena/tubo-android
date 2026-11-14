@@ -1,0 +1,49 @@
+package com.tubo.android.ui
+
+import androidx.compose.runtime.mutableStateListOf
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import java.util.UUID
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Settings : Screen
+    data class Video(val url: String) : Screen
+    data class Channel(val url: String) : Screen
+    data class Playlist(val url: String) : Screen
+}
+
+/** Uma tela na pilha, com os próprios ViewModels (apagados quando a tela sai da pilha). */
+class BackStackEntry(val screen: Screen) : ViewModelStoreOwner {
+    val key: String = UUID.randomUUID().toString()
+    override val viewModelStore = ViewModelStore()
+}
+
+/** Navegação simples: uma pilha de telas. */
+class Navigator {
+    val stack = mutableStateListOf(BackStackEntry(Screen.Home))
+
+    val current: BackStackEntry get() = stack.last()
+
+    fun open(screen: Screen) {
+        // Abrir o mesmo vídeo de novo não empilha outra cópia
+        if (current.screen == screen) return
+        if (screen is Screen.Video) {
+            stack.indexOfLast { it.screen == screen }.takeIf { it >= 0 }?.let { index ->
+                while (stack.size > index + 1) pop()
+                return
+            }
+        }
+        stack.add(BackStackEntry(screen))
+    }
+
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        pop()
+        return true
+    }
+
+    private fun pop() {
+        stack.removeAt(stack.lastIndex).viewModelStore.clear()
+    }
+}
