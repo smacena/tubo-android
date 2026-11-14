@@ -7,6 +7,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Botões que ficam abaixo do vídeo, na ordem padrão. */
+enum class VideoAction(val label: String) {
+    SPEED("velocidade"),
+    QUALITY("qualidade"),
+    SUBTITLES("legendas"),
+    CHAPTERS("capítulos"),
+    WATCH_LATER("assistir depois"),
+    SAVE("salvar em playlist"),
+    DOWNLOAD("baixar"),
+    CAST("transmitir para a TV"),
+    PIP("janela flutuante"),
+    BACKGROUND("segundo plano"),
+    PODCAST("modo podcast"),
+    TIMER("timer para dormir"),
+    YOUTUBE("abrir no YouTube"),
+    LUMIA("mandar para o Lumia"),
+    SHARE("compartilhar"),
+}
+
 /** Preferências simples, guardadas no celular. */
 object Settings {
     private lateinit var prefs: SharedPreferences
@@ -89,6 +108,12 @@ object Settings {
     /** Chave de leitura do GitHub (só se o repositório for privado). */
     val githubToken: StateFlow<String> = _githubToken.asStateFlow()
 
+    private val _actionOrder = MutableStateFlow(VideoAction.entries.toList())
+    /** Ordem dos botões abaixo do vídeo. */
+    val actionOrder: StateFlow<List<VideoAction>> = _actionOrder.asStateFlow()
+    private val _hiddenActions = MutableStateFlow<Set<VideoAction>>(emptySet())
+    val hiddenActions: StateFlow<Set<VideoAction>> = _hiddenActions.asStateFlow()
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("tubo", Context.MODE_PRIVATE)
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -107,9 +132,38 @@ object Settings {
         _feedBlockedWords.value = prefs.getString("feed_blocked_words", "").orEmpty()
         _feedMinMinutes.value = prefs.getInt("feed_min_minutes", 0)
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
+        val saved = prefs.getString("action_order", "").orEmpty().split(',')
+            .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }
+        // Botões novos (de versões futuras) entram no fim
+        _actionOrder.value = (saved + VideoAction.entries.filter { it !in saved }).distinct()
+        _hiddenActions.value = prefs.getString("hidden_actions", "").orEmpty().split(',')
+            .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }.toSet()
         _githubToken.value = prefs.getString("github_token", "").orEmpty()
         _sponsorCategories.value = prefs.getStringSet("sponsor_categories", null)?.toSet()
             ?: defaultSponsorCategories()
+    }
+
+    fun moveAction(action: VideoAction, delta: Int) {
+        val list = _actionOrder.value.toMutableList()
+        val i = list.indexOf(action)
+        val j = (i + delta).coerceIn(0, list.lastIndex)
+        if (i < 0 || i == j) return
+        list.removeAt(i)
+        list.add(j, action)
+        _actionOrder.value = list
+        prefs.edit().putString("action_order", list.joinToString(",") { it.name }).apply()
+    }
+
+    fun setActionVisible(action: VideoAction, visible: Boolean) {
+        val set = if (visible) _hiddenActions.value - action else _hiddenActions.value + action
+        _hiddenActions.value = set
+        prefs.edit().putString("hidden_actions", set.joinToString(",") { it.name }).apply()
+    }
+
+    fun resetActions() {
+        _actionOrder.value = VideoAction.entries.toList()
+        _hiddenActions.value = emptySet()
+        prefs.edit().remove("action_order").remove("hidden_actions").apply()
     }
 
     fun setTranslatedSubtitles(on: Boolean) { _translatedSubtitles.value = on; prefs.edit().putBoolean("translated_subtitles", on).apply() }

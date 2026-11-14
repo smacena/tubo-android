@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Download
@@ -89,6 +90,7 @@ import com.tubo.android.data.ListItem
 import com.tubo.android.data.db.LocalPlaylist
 import com.tubo.android.data.toVideoItem
 import com.tubo.android.data.Settings
+import com.tubo.android.data.VideoAction
 import com.tubo.android.data.VideoItem
 import com.tubo.android.data.VideoDetails
 import com.tubo.android.data.YouTubeRepository
@@ -389,54 +391,67 @@ private fun VideoDetailsList(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
-                if (details.chapters.isNotEmpty()) {
-                    ActionTile(Icons.AutoMirrored.Filled.List, "capítulos") { dialog = "chapters" }
-                }
-                ActionTile(Icons.Filled.Podcasts, if (podcast) "podcast ✓" else "podcast") {
-                    scope.launch { runCatching { connection.setPodcast(details, !podcast) } }
-                }
-                ActionTile(Icons.Filled.Bedtime, if (sleepAt > 0) "timer ✓" else "timer") { dialog = "sleep" }
-                if (playerState.availableHeights.isNotEmpty()) {
-                    ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
-                }
-                if (playerState.subtitles.isNotEmpty() || translation != null || connection.canTranslate()) {
-                    ActionTile(
-                        Icons.Filled.Subtitles,
-                        translationState?.let { if (it.done) "pt traduzida" else it.status }
-                            ?: playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
-                    ) { dialog = "subs" }
-                }
-                ActionTile(
-                    if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
-                    if (inWatchLater) "na lista" else "depois",
-                ) {
-                    scope.launch {
-                        if (inWatchLater) Library.removeFromPlaylist(LocalPlaylist.WATCH_LATER_ID, details.url)
-                        else Library.addToPlaylist(LocalPlaylist.WATCH_LATER_ID, details.toVideoItem())
+                val order by Settings.actionOrder.collectAsState()
+                val hidden by Settings.hiddenActions.collectAsState()
+                order.filter { it !in hidden }.forEach { action ->
+                    when (action) {
+                        VideoAction.SPEED -> ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
+                        VideoAction.QUALITY -> if (playerState.availableHeights.isNotEmpty()) {
+                            ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
+                        }
+                        VideoAction.SUBTITLES -> if (playerState.subtitles.isNotEmpty() || translation != null || connection.canTranslate()) {
+                            ActionTile(
+                                Icons.Filled.Subtitles,
+                                translationState?.let { if (it.done) "pt traduzida" else it.status }
+                                    ?: playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
+                            ) { dialog = "subs" }
+                        }
+                        VideoAction.CHAPTERS -> if (details.chapters.isNotEmpty()) {
+                            ActionTile(Icons.AutoMirrored.Filled.List, "capítulos") { dialog = "chapters" }
+                        }
+                        VideoAction.WATCH_LATER -> ActionTile(
+                            if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                            if (inWatchLater) "na lista" else "depois",
+                        ) {
+                            scope.launch {
+                                if (inWatchLater) Library.removeFromPlaylist(LocalPlaylist.WATCH_LATER_ID, details.url)
+                                else Library.addToPlaylist(LocalPlaylist.WATCH_LATER_ID, details.toVideoItem())
+                            }
+                        }
+                        VideoAction.SAVE -> ActionTile(Icons.AutoMirrored.Filled.PlaylistAdd, "salvar") { videoMenu(details.toVideoItem()) }
+                        VideoAction.DOWNLOAD -> {
+                            val dl = download
+                            ActionTile(
+                                if (dl?.isDone == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                                when {
+                                    dl == null -> "baixar"
+                                    dl.isDone -> "baixado"
+                                    dl.status == "failed" -> "falhou"
+                                    dl.totalBytes > 0 -> "${(dl.downloadedBytes * 100 / dl.totalBytes)}%"
+                                    else -> "na fila"
+                                },
+                            ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
+                        }
+                        VideoAction.CAST -> ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
+                        VideoAction.PIP -> ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
+                        VideoAction.BACKGROUND -> ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
+                        VideoAction.PODCAST -> ActionTile(Icons.Filled.Podcasts, if (podcast) "podcast ✓" else "podcast") {
+                            scope.launch { runCatching { connection.setPodcast(details, !podcast) } }
+                        }
+                        VideoAction.TIMER -> ActionTile(Icons.Filled.Bedtime, if (sleepAt > 0) "timer ✓" else "timer") { dialog = "sleep" }
+                        VideoAction.YOUTUBE -> ActionTile(Icons.Filled.OpenInNew, "YouTube") {
+                            val pos = connection.controller.value?.currentPosition ?: 0
+                            connection.pause()
+                            openInYouTube(context, details.url, pos)
+                        }
+                        VideoAction.LUMIA -> ActionTile(Icons.Filled.PhoneAndroid, "Lumia") { dialog = "lumia" }
+                        VideoAction.SHARE -> ActionTile(Icons.Filled.Share, "compartilhar") {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_SUBJECT, details.title)
+                                .putExtra(Intent.EXTRA_TEXT, details.url)
+                            context.startActivity(Intent.createChooser(send, "compartilhar"))
+                        }
                     }
-                }
-                ActionTile(Icons.AutoMirrored.Filled.PlaylistAdd, "salvar") { videoMenu(details.toVideoItem()) }
-                val dl = download
-                ActionTile(
-                    if (dl?.isDone == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
-                    when {
-                        dl == null -> "baixar"
-                        dl.isDone -> "baixado"
-                        dl.status == "failed" -> "falhou"
-                        dl.totalBytes > 0 -> "${(dl.downloadedBytes * 100 / dl.totalBytes)}%"
-                        else -> "na fila"
-                    },
-                ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
-                ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
-                ActionTile(Icons.Filled.PhoneAndroid, "Lumia") { dialog = "lumia" }
-                ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
-                ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
-                ActionTile(Icons.Filled.Share, "compartilhar") {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, details.title)
-                        .putExtra(Intent.EXTRA_TEXT, details.url)
-                    context.startActivity(Intent.createChooser(send, "compartilhar"))
                 }
             }
         }
@@ -694,6 +709,25 @@ private fun controllerPosition(connection: PlayerConnection): Long {
         }
     }
     return pos
+}
+
+/**
+ * Abre o vídeo no app oficial do YouTube (para curtir ou comentar), no mesmo ponto.
+ * O pacote é indicado direto para não cair no próprio Tubo; sem o app, abre no navegador.
+ */
+private fun openInYouTube(context: android.content.Context, url: String, positionMs: Long) {
+    val link = Uri.parse(url).buildUpon().appendQueryParameter("t", "${positionMs / 1000}s").build()
+    val app = Intent(Intent.ACTION_VIEW, link).setPackage("com.google.android.youtube")
+    try {
+        context.startActivity(app)
+    } catch (_: android.content.ActivityNotFoundException) {
+        val browser = Intent(Intent.ACTION_VIEW, link).apply {
+            selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)
+        }
+        runCatching { context.startActivity(browser) }.onFailure {
+            android.widget.Toast.makeText(context, "não foi possível abrir o YouTube", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 }
 
 /** Links da descrição: tempos pulam no vídeo, links do YouTube abrem no app, o resto no navegador. */

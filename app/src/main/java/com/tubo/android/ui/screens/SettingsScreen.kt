@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -126,6 +129,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         SwitchRow("legendas traduzidas", "Oferece legenda em português quando o vídeo não tem", translatedSubs, Settings::setTranslatedSubtitles)
         SwitchRow("lembrar velocidade por canal", "Cada canal volta na velocidade que você usou nele", speedPerChannel, Settings::setSpeedPerChannel)
+
+        SettingRow("botões abaixo do vídeo", "escolher a ordem e esconder os que não usa") { dialog = "actions" }
 
         Section("controle do tempo")
         SwitchRow("esconder Shorts", "Na busca, nos relacionados, nos canais e no feed", hideShorts, Settings::setHideShorts)
@@ -240,6 +245,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
     }
 
+    if (dialog == "actions") ActionOrderDialog(onDismiss = { dialog = null })
+
     when (dialog) {
         "lumia" -> com.tubo.android.ui.components.LumiaPickerDialog("sincronizar com o Lumia", onDismiss = { dialog = null }) { lumia ->
             dialog = null
@@ -315,4 +322,41 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
         )
     }
+}
+
+/** Ordem dos botões abaixo do vídeo: setas para subir/descer e caixinha para mostrar. */
+@Composable
+private fun ActionOrderDialog(onDismiss: () -> Unit) {
+    val order by Settings.actionOrder.collectAsState()
+    val hidden by Settings.hiddenActions.collectAsState()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("botões do vídeo") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(order.size, key = { order[it].name }) { i ->
+                    val action = order[i]
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(
+                            checked = action !in hidden,
+                            onCheckedChange = { Settings.setActionVisible(action, it) },
+                        )
+                        Text(
+                            action.label,
+                            color = if (action in hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { Settings.moveAction(action, -1) }, enabled = i > 0) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp, "subir")
+                        }
+                        IconButton(onClick = { Settings.moveAction(action, 1) }, enabled = i < order.lastIndex) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, "descer")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("pronto") } },
+        dismissButton = { TextButton(onClick = Settings::resetActions) { Text("ordem padrão") } },
+    )
 }
