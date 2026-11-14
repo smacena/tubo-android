@@ -141,7 +141,21 @@ object MediaResolver {
         return original.maxBy { it.averageBitrate }
     }
 
-    private fun pickSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> = baseSubtitles(info)
+    private const val MAX_SUBTITLES = 5
+    private val PREFERRED_LANGS = listOf("pt", "en", "es")
+
+    /**
+     * Legendas que o player carrega ao abrir o vídeo: no máximo 5, priorizando as
+     * feitas por pessoas e português, inglês e espanhol (vídeos com dezenas de
+     * legendas automáticas pesavam demais).
+     */
+    private fun pickSubtitles(info: StreamInfo): List<MediaPiece.Subtitle> =
+        baseSubtitles(info).sortedWith(
+            compareBy<MediaPiece.Subtitle>(
+                { it.label.contains("automática") },
+                { PREFERRED_LANGS.indexOf(it.language.substringBefore('-')).let { i -> if (i < 0) 99 else i } },
+            ),
+        ).take(MAX_SUBTITLES)
 
     /** Legendas do vídeo, para quando o player teve de recarregar sem elas. */
     fun subtitlesOf(info: StreamInfo): List<MediaPiece.Subtitle> = baseSubtitles(info)

@@ -198,6 +198,10 @@ class PlayerConnection(context: Context) {
         _controller.value?.pause()
     }
 
+    /** Resumo da última tradução (para o aviso na tela). */
+    var lastTranslationInfo: String = ""
+        private set
+
     /** Pode oferecer "traduzir para português" no vídeo atual? */
     fun canTranslate(): Boolean {
         val url = _controller.value?.currentMediaItem?.mediaId ?: return false
@@ -228,6 +232,7 @@ class PlayerConnection(context: Context) {
             _state.value = _state.value.copy(translating = false)
         }
         if (file == null) return false
+        lastTranslationInfo = runCatching { "${file.readText().split("-->").size - 1} trechos" }.getOrDefault("")
         // A pessoa pode ter trocado de vídeo enquanto traduzia
         val current = _controller.value ?: return false
         val item = current.currentMediaItem?.takeIf { it.mediaId == url } ?: return false
@@ -240,6 +245,7 @@ class PlayerConnection(context: Context) {
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setPreferredTextLanguage("pt")
             .build()
+        pendingSubtitleLabel = translated.label
         val position = current.currentPosition
         val playing = current.playWhenReady
         current.setMediaItem(item, position)
@@ -310,8 +316,24 @@ class PlayerConnection(context: Context) {
             ?: emptyList()
     }
 
+    /** Legenda a selecionar assim que aparecer nas faixas do player. */
+    private var pendingSubtitleLabel: String? = null
+
     private fun refresh() {
         val c = _controller.value ?: return
+        pendingSubtitleLabel?.let { label ->
+            val index = c.currentTracks.groups.indexOfFirst { g ->
+                g.type == C.TRACK_TYPE_TEXT && g.length > 0 && g.getTrackFormat(0).label == label
+            }
+            if (index >= 0) {
+                pendingSubtitleLabel = null
+                val group = c.currentTracks.groups[index]
+                c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                    .build()
+            }
+        }
         val item = c.currentMediaItem
         val resolved = item?.mediaId?.let(PlaybackRegistry::resolved)
         val subtitles = c.currentTracks.groups.mapIndexedNotNull { index, group ->

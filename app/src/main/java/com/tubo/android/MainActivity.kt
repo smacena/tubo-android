@@ -18,6 +18,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -87,7 +91,36 @@ class MainActivity : ComponentActivity(), ActivityActions {
                 updatePipParams()
             }
 
+            var crash by remember { mutableStateOf(CrashReporter.takeLastCrash(this@MainActivity)) }
+
             TuboTheme(dark = dark, accent = Color(accent)) {
+                crash?.let { text ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { crash = null },
+                        title = { androidx.compose.material3.Text("o app fechou por um erro") },
+                        text = {
+                            androidx.compose.foundation.layout.Column(
+                                androidx.compose.ui.Modifier.heightIn(max = 360.dp)
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                            ) {
+                                androidx.compose.material3.Text(
+                                    "Copie e mande para o conserto. Detalhes:\n\n$text",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                val clip = getSystemService(android.content.ClipboardManager::class.java)
+                                clip.setPrimaryClip(android.content.ClipData.newPlainText("erro do Tubo", text))
+                                crash = null
+                            }) { androidx.compose.material3.Text("copiar") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { crash = null }) { androidx.compose.material3.Text("fechar") }
+                        },
+                    )
+                }
                 AppRoot(
                     navigator = navigator,
                     connection = connection,

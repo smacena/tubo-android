@@ -17,6 +17,7 @@ class TuboApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
         Settings.init(this)
         com.tubo.android.data.Library.init(this)
         NewPipe.init(
