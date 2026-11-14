@@ -56,6 +56,13 @@ e sem depender de computador. Visual inspirado no Windows Phone (Metro).
 - **Aviso de atualização**: o app confere o GitHub uma vez por dia e instala a versão nova
   (repositório público, ou chave de leitura nos ajustes se for privado)
 
+## Etapa 6: visual Metro
+
+- Transição "turnstile" entre telas (giram pela borda esquerda, ao contrário ao voltar)
+- Blocos coloridos (Live Tiles) com contadores na biblioteca
+- Inclinação ao tocar ("tilt") nos blocos, botões e listas
+- Títulos do Pivot deslizam até a aba selecionada
+
 ## Transmitir para a TV
 
 - **Chromecast / Google TV**: até 1080p. O celular serve de ponte na rede Wi-Fi (junta vídeo e áudio num manifesto DASH)

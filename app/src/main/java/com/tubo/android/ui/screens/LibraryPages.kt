@@ -267,17 +267,47 @@ fun LibraryPage(onOpen: (Screen) -> Unit) {
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
 
+    val history by Library.history.collectAsState(initial = emptyList())
+    val downloads by com.tubo.android.download.Downloads.observeAll().collectAsState(initial = emptyList())
+    val notes by Library.allNotes.collectAsState(initial = emptyList())
+    val watchLater = playlists.firstOrNull { it.id == LocalPlaylist.WATCH_LATER_ID }
+
     LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            LibraryTile(Icons.Filled.History, "histórico", null) { onOpen(Screen.History) }
+        // Blocos coloridos (Live Tiles), dois por linha
+        item(key = "tiles") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.tubo.android.ui.components.MetroTile(
+                        "assistir depois", Icons.Filled.WatchLater, watchLater?.count,
+                        onClick = { onOpen(Screen.LocalPlaylist(LocalPlaylist.WATCH_LATER_ID)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    com.tubo.android.ui.components.MetroTile(
+                        "histórico", Icons.Filled.History, history.size,
+                        onClick = { onOpen(Screen.History) }, modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.tubo.android.ui.components.MetroTile(
+                        "downloads", Icons.Filled.Download, downloads.count { it.isDone },
+                        onClick = { onOpen(Screen.Downloads) }, modifier = Modifier.weight(1f),
+                    )
+                    com.tubo.android.ui.components.MetroTile(
+                        "notas", Icons.AutoMirrored.Filled.Notes, notes.size,
+                        onClick = { onOpen(Screen.Notes) }, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
-        item {
-            LibraryTile(Icons.Filled.Download, "downloads", "para assistir sem internet") { onOpen(Screen.Downloads) }
+        item(key = "playlists-title") {
+            Text(
+                "playlists",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
         }
-        item {
-            LibraryTile(Icons.AutoMirrored.Filled.Notes, "notas", "anotações com tempo nos vídeos") { onOpen(Screen.Notes) }
-        }
-        items(playlists, key = { it.id }) { p ->
+        items(playlists.filter { it.id != LocalPlaylist.WATCH_LATER_ID }, key = { it.id }) { p ->
             val icon = if (p.id == LocalPlaylist.WATCH_LATER_ID) Icons.Filled.WatchLater else null
             Row(
                 Modifier.fillMaxWidth().clickable { onOpen(Screen.LocalPlaylist(p.id)) }.padding(horizontal = 16.dp, vertical = 8.dp),

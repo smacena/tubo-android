@@ -66,6 +66,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
     Row(
         Modifier
             .fillMaxWidth()
+            .metroTilt(maxDegrees = 2f)
             .combinedClickable(onClick = onClick, onLongClick = { menu(item) })
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -1,7 +1,10 @@
 package com.tubo.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import com.tubo.android.ui.components.metroTurnstile
+import com.tubo.android.ui.components.turnstileLayer
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -80,6 +83,14 @@ fun AppRoot(
             .then(if (immersive) Modifier else Modifier.safeDrawingPadding()),
     ) {
         Box(Modifier.weight(1f)) {
+            // Transição Metro ("turnstile"): a tela gira pela borda esquerda
+            AnimatedContent(
+                targetState = entry,
+                transitionSpec = { metroTurnstile(navigator.lastWasBack) },
+                contentKey = { it.key },
+                label = "telas",
+            ) { entry ->
+            Box(Modifier.fillMaxSize().turnstileLayer(this, navigator.lastWasBack)) {
             saveableState.SaveableStateProvider(entry.key) {
                 CompositionLocalProvider(
                     LocalViewModelStoreOwner provides entry,
@@ -117,6 +128,8 @@ fun AppRoot(
                         )
                     }
                 }
+            }
+            }
             }
         }
 

@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,21 +50,27 @@ fun PivotHeaders(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scroll = rememberScrollState()
+    val offsets = remember(titles) { IntArray(titles.size) }
+    // Como no Windows Phone, a faixa de títulos desliza e o selecionado vai para a esquerda
+    androidx.compose.runtime.LaunchedEffect(selected) { scroll.animateScrollTo(offsets.getOrElse(selected) { 0 }) }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .horizontalScroll(scroll)
             .padding(start = 12.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         titles.forEachIndexed { index, title ->
             val alpha by animateFloatAsState(if (index == selected) 1f else 0.4f, label = "pivot")
+            val density = androidx.compose.ui.platform.LocalDensity.current
             Text(
                 text = title.lowercase(),
                 style = MaterialTheme.typography.displayMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 modifier = Modifier
+                    .onGloballyPositioned { offsets[index] = it.positionInParent().x.toInt() - with(density) { 12.dp.roundToPx() } }
                     .alpha(alpha)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

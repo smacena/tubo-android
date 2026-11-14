@@ -27,6 +27,10 @@ class BackStackEntry(val screen: Screen) : ViewModelStoreOwner {
 class Navigator {
     val stack = mutableStateListOf(BackStackEntry(Screen.Home))
 
+    /** true se a última navegação foi "voltar" (a animação gira ao contrário). */
+    var lastWasBack = false
+        private set
+
     val current: BackStackEntry get() = stack.last()
 
     fun open(screen: Screen) {
@@ -38,6 +42,7 @@ class Navigator {
                 return
             }
         }
+        lastWasBack = false
         stack.add(BackStackEntry(screen))
     }
 
@@ -48,6 +53,9 @@ class Navigator {
     }
 
     private fun pop() {
-        stack.removeAt(stack.lastIndex).viewModelStore.clear()
+        lastWasBack = true
+        val removed = stack.removeAt(stack.lastIndex)
+        // Espera a animação de saída terminar antes de apagar os dados da tela
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ removed.viewModelStore.clear() }, 800)
     }
 }

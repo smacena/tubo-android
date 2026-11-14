@@ -105,6 +105,7 @@ import com.tubo.android.ui.components.Loading
 import com.tubo.android.ui.components.PivotHeaders
 import com.tubo.android.ui.components.SubscribeButton
 import com.tubo.android.ui.components.rememberBranding
+import com.tubo.android.ui.components.metroTilt
 import com.tubo.android.ui.components.VideoSurface
 import com.tubo.android.ui.components.friendlyMessage
 import kotlinx.coroutines.launch
@@ -701,6 +702,7 @@ private fun handleLink(
 private fun ActionTile(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
         Modifier
+            .metroTilt()
             .border(1.dp, MaterialTheme.colorScheme.outline)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
