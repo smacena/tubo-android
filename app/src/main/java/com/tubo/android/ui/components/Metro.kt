@@ -25,13 +25,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Título grande e fino em minúsculas, como no topo dos apps do Windows Phone. */
 @Composable
 fun MetroTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text.lowercase(),
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 19.sp),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         maxLines = 1,

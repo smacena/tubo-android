@@ -65,6 +65,14 @@ class MainActivity : ComponentActivity(), ActivityActions {
 
             val eligible = autoPip && playerState.isPlaying && navigator.current.screen is Screen.Video
 
+            // Mantém a tela acesa enquanto um vídeo toca (no modo podcast pode apagar)
+            val podcast by com.tubo.android.player.PlayerModes.podcast.collectAsState()
+            val keepOn = playerState.isPlaying && !podcast
+            LaunchedEffect(keepOn) {
+                if (keepOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+
             // Abriu um vídeo com o celular já deitado: tela cheia direto
             val currentScreen = navigator.current.screen
             LaunchedEffect(currentScreen) {

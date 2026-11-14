@@ -156,6 +156,12 @@ class PlayerConnection(context: Context) {
         c.playWhenReady = wasPlaying
     }
 
+    /** O vídeo precisa ser (re)carregado: é outro, ou o player parou por erro. */
+    fun needsStart(url: String): Boolean {
+        val c = _controller.value ?: return true
+        return c.currentMediaItem?.mediaId != url || c.playerError != null || c.playbackState == Player.STATE_IDLE
+    }
+
     fun setSpeed(speed: Float) {
         _controller.value?.setPlaybackSpeed(speed)
         Settings.rememberSpeed(currentChannel, speed)
@@ -164,7 +170,7 @@ class PlayerConnection(context: Context) {
     fun togglePlay() {
         val c = _controller.value ?: return
         if (c.isPlaying) c.pause() else {
-            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            if (c.playbackState == Player.STATE_IDLE || c.playerError != null) c.prepare()
             if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
             c.play()
         }

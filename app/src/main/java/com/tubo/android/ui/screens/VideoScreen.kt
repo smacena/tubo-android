@@ -208,7 +208,7 @@ fun VideoScreen(
     // Começa a tocar quando os detalhes chegam (se este vídeo ainda não é o atual)
     val details = vm.details
     LaunchedEffect(details, controller) {
-        if (details != null && controller != null && playerState.mediaId != details.url) {
+        if (details != null && controller != null && connection.needsStart(details.url)) {
             runCatching { connection.play(details) }
                 .onFailure { vm.playError = it.friendlyMessage() }
         }

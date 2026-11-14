@@ -6,7 +6,11 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleExtractor
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -16,7 +20,6 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 
 /**
@@ -35,7 +38,8 @@ class TuboMediaSourceFactory(context: Context) : MediaSource.Factory {
     )
     private var hlsFactory = HlsMediaSource.Factory(dataSourceFactory)
     private var progressiveFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
-    private val subtitleFactory = SingleSampleMediaSource.Factory(dataSourceFactory)
+    private val subtitleParserFactory = DefaultSubtitleParserFactory()
+    private var subtitlePolicy: LoadErrorHandlingPolicy? = null
 
     override fun getSupportedTypes(): IntArray =
         intArrayOf(C.CONTENT_TYPE_DASH, C.CONTENT_TYPE_HLS, C.CONTENT_TYPE_OTHER)
@@ -51,7 +55,7 @@ class TuboMediaSourceFactory(context: Context) : MediaSource.Factory {
         dashFactory = dashFactory.setLoadErrorHandlingPolicy(policy)
         hlsFactory = hlsFactory.setLoadErrorHandlingPolicy(policy)
         progressiveFactory = progressiveFactory.setLoadErrorHandlingPolicy(policy)
-        subtitleFactory.setLoadErrorHandlingPolicy(policy)
+        subtitlePolicy = policy
         return this
     }
 
@@ -60,17 +64,27 @@ class TuboMediaSourceFactory(context: Context) : MediaSource.Factory {
             ?: throw IllegalStateException("Mídia não preparada: ${mediaItem.mediaId}")
 
         val sources = resolved.pieces.map { piece -> build(piece, mediaItem) }.toMutableList()
-        val durationUs = if (resolved.durationSeconds > 0) resolved.durationSeconds * 1_000_000 else C.TIME_UNSET
-        resolved.subtitles.forEach { sub ->
-            val config = MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.uri))
-                .setMimeType(sub.mimeType)
-                .setLanguage(sub.language)
-                .setLabel(sub.label)
-                .setId(sub.uri)
-                .build()
-            sources += subtitleFactory.createMediaSource(config, durationUs)
-        }
+        resolved.subtitles.forEach { sub -> sources += subtitleSource(sub) }
         return if (sources.size == 1) sources.first() else MergingMediaSource(true, *sources.toTypedArray())
+    }
+
+    /**
+     * Legenda convertida enquanto baixa (o TextRenderer do Media3 só aceita legendas
+     * já convertidas; entregar o VTT bruto dá "Unexpected runtime error").
+     */
+    private fun subtitleSource(sub: MediaPiece.Subtitle): MediaSource {
+        val format = Format.Builder()
+            .setId(sub.uri)
+            .setSampleMimeType(sub.mimeType)
+            .setLanguage(sub.language)
+            .setLabel(sub.label)
+            .build()
+        val extractors = ExtractorsFactory {
+            arrayOf(SubtitleExtractor(subtitleParserFactory.create(format), format))
+        }
+        var factory = ProgressiveMediaSource.Factory(dataSourceFactory, extractors)
+        subtitlePolicy?.let { factory = factory.setLoadErrorHandlingPolicy(it) }
+        return factory.createMediaSource(MediaItem.fromUri(sub.uri))
     }
 
     private fun build(piece: MediaPiece, original: MediaItem): MediaSource {
