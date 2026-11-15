@@ -27,26 +27,36 @@ object StreamPreparer {
      */
     suspend fun dash(context: Context, details: VideoDetails, maxHeight: Int = 1080): Prepared? = withContext(Dispatchers.IO) {
         val info = details.info
+        // Até 1080p: H.264 (toca em qualquer TV). Acima: VP9, o único formato 4K do YouTube
+        // (ignora o VP9 HDR, "vp9.2"/"vp09.02", que poucas TVs aceitam por aqui)
+        fun isAvc(s: org.schabi.newpipe.extractor.stream.VideoStream) =
+            s.format == MediaFormat.MPEG_4 && s.codec?.startsWith("avc1") == true
+        fun isVp9(s: org.schabi.newpipe.extractor.stream.VideoStream) =
+            s.format == MediaFormat.WEBM && (s.codec == "vp9" || s.codec?.startsWith("vp09.00") == true)
         val video = info.videoOnlyStreams.orEmpty()
             .filter {
-                it.format == MediaFormat.MPEG_4 && it.codec?.startsWith("avc1") == true && it.isUrl &&
-                    it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.itagItem != null && it.height <= maxHeight
+                it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.itagItem != null &&
+                    it.height <= maxHeight && (isAvc(it) || (isVp9(it) && it.height > 1080))
             }
-            .maxWithOrNull(compareBy({ it.height }, { it.fps })) ?: return@withContext null
+            .maxWithOrNull(compareBy({ it.height }, { it.fps }, { if (isAvc(it)) 1 else 0 })) ?: return@withContext null
         val audio = info.audioStreams.orEmpty()
             .filter { it.format == MediaFormat.M4A && it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.itagItem != null }
             .let { list -> list.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty { list } }
             .maxByOrNull { it.averageBitrate } ?: return@withContext null
 
         LocalStreamServer.clearRoutes()
-        val vUrl = LocalStreamServer.publish(context, "v.mp4", LocalStreamServer.Route.Proxy(video.content, "video/mp4", video.itagItem!!.contentLength))
+        val webm = video.format == MediaFormat.WEBM
+        val vUrl = LocalStreamServer.publish(
+            context, if (webm) "v.webm" else "v.mp4",
+            LocalStreamServer.Route.Proxy(video.content, if (webm) "video/webm" else "video/mp4", video.itagItem!!.contentLength),
+        )
         val aUrl = LocalStreamServer.publish(context, "a.m4a", LocalStreamServer.Route.Proxy(audio.content, "audio/mp4", audio.itagItem!!.contentLength))
 
         val vMpd = YoutubeProgressiveDashManifestCreator.fromProgressiveStreamingUrl(video.content, video.itagItem!!, info.duration)
         val aMpd = YoutubeProgressiveDashManifestCreator.fromProgressiveStreamingUrl(audio.content, audio.itagItem!!, info.duration)
         val manifest = merge(vMpd, aMpd, vUrl, aUrl)
         val url = LocalStreamServer.publish(context, "manifest.mpd", LocalStreamServer.Route.Text(manifest, "application/dash+xml"))
-        Prepared(url, "application/dash+xml", "${video.height}p")
+        Prepared(url, "application/dash+xml", if (video.height >= 2160) "4K" else "${video.height}p")
     }
 
     /**

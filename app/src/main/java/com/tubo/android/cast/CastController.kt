@@ -153,7 +153,8 @@ object CastController {
     }
 
     private suspend fun startCast(context: Context, target: Target.Cast, details: VideoDetails, positionMs: Long): Boolean {
-        val dash = StreamPreparer.dash(context, details)
+        val wanted = com.tubo.android.data.Settings.castQuality.value
+        val dash = StreamPreparer.dash(context, details, wanted)
         val prepared = dash ?: StreamPreparer.progressive(context, details) ?: return false
         _state.value = _state.value?.copy(quality = prepared.description, status = "conectando…")
 
@@ -166,12 +167,21 @@ object CastController {
             ?: return false
         val client = session.remoteMediaClient ?: return false
 
-        // DASH (qualidade alta); se a TV recusar, tenta o arquivo único
+        // Qualidade escolhida (até 4K); se a TV recusar, 1080p em H.264; por fim, arquivo único
         if (!castLoad(client, prepared, details, positionMs)) {
-            val fallback = if (dash != null) StreamPreparer.progressive(context, details) else null
-            if (fallback == null || !castLoad(client, fallback, details, positionMs)) return false
-            _state.value = _state.value?.copy(quality = fallback.description)
+            val fallbacks = listOfNotNull(
+                if (dash != null && wanted > 1080) suspend { StreamPreparer.dash(context, details, 1080) } else null,
+                if (dash != null) suspend { StreamPreparer.progressive(context, details) } else null,
+            )
+            var ok = false
+            for (next in fallbacks) {
+                val p = next() ?: continue
+                _state.value = _state.value?.copy(quality = p.description, status = "tentando ${p.description}…")
+                if (castLoad(client, p, details, positionMs)) { ok = true; break }
+            }
+            if (!ok) return false
         }
+        castDetails = details
         client.registerCallback(castCallback)
         startPolling()
         return true
@@ -195,6 +205,24 @@ object CastController {
         return withTimeoutOrNull(30_000) { done.await() } ?: false
     }
 
+    private var downgrading = false
+    private var castDetails: VideoDetails? = null
+
+    /** A TV não aguentou 4K/1440p: recarrega em 1080p H.264 do mesmo ponto. */
+    private fun downgrade() {
+        val details = castDetails ?: return
+        val ctx = appContext ?: return
+        val client = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return
+        downgrading = true
+        val pos = _state.value?.positionMs ?: 0
+        _state.value = _state.value?.copy(status = "a TV não aceitou, mudando para 1080p…", error = null)
+        scope.launch {
+            val p = StreamPreparer.dash(ctx, details, 1080) ?: StreamPreparer.progressive(ctx, details)
+            if (p != null && castLoad(client, p, details, pos)) _state.value = _state.value?.copy(quality = p.description)
+            downgrading = false
+        }
+    }
+
     private val castCallback = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() = updateFromCast()
     }
@@ -213,8 +241,9 @@ object CastController {
                 client.isPaused -> "pausado"
                 else -> s.status
             },
-            error = if (idleError) "a TV não conseguiu tocar este vídeo" else s.error,
+            error = if (idleError && !downgrading) "a TV não conseguiu tocar este vídeo" else s.error,
         )
+        if (idleError && !downgrading && s.quality == "4K" || idleError && !downgrading && s.quality == "1440p") downgrade()
     }
 
     private suspend fun startDlna(context: Context, target: Target.Dlna, details: VideoDetails, positionMs: Long): Boolean {

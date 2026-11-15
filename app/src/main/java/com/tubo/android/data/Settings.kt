@@ -108,6 +108,13 @@ object Settings {
     /** Chave de leitura do GitHub (só se o repositório for privado). */
     val githubToken: StateFlow<String> = _githubToken.asStateFlow()
 
+    private val _castQuality = MutableStateFlow(2160)
+    /** Qualidade máxima ao transmitir para a TV (o celular continua até 1080p). */
+    val castQuality: StateFlow<Int> = _castQuality.asStateFlow()
+    val CAST_QUALITY_OPTIONS = listOf(2160, 1440, 1080, 720)
+
+    fun setCastQuality(h: Int) { _castQuality.value = h; prefs.edit().putInt("cast_quality", h).apply() }
+
     private val _actionOrder = MutableStateFlow(VideoAction.entries.toList())
     /** Ordem dos botões abaixo do vídeo. */
     val actionOrder: StateFlow<List<VideoAction>> = _actionOrder.asStateFlow()
@@ -132,6 +139,7 @@ object Settings {
         _feedBlockedWords.value = prefs.getString("feed_blocked_words", "").orEmpty()
         _feedMinMinutes.value = prefs.getInt("feed_min_minutes", 0)
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
+        _castQuality.value = prefs.getInt("cast_quality", 2160)
         val saved = prefs.getString("action_order", "").orEmpty().split(',')
             .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }
         // Botões novos (de versões futuras) entram no fim

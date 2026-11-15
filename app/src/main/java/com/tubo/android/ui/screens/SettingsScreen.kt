@@ -76,6 +76,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val translatedSubs by Settings.translatedSubtitles.collectAsState()
     val githubToken by Settings.githubToken.collectAsState()
     val updateState by Updater.state.collectAsState()
+    val castQuality by Settings.castQuality.collectAsState()
     var lumiaMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
@@ -130,6 +131,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SwitchRow("legendas traduzidas", "Oferece legenda em português quando o vídeo não tem", translatedSubs, Settings::setTranslatedSubtitles)
         SwitchRow("lembrar velocidade por canal", "Cada canal volta na velocidade que você usou nele", speedPerChannel, Settings::setSpeedPerChannel)
 
+        SettingRow("qualidade na TV (Chromecast)", if (castQuality >= 2160) "até 4K" else "até ${castQuality}p") { dialog = "castQuality" }
         SettingRow("botões abaixo do vídeo", "escolher a ordem e esconder os que não usa") { dialog = "actions" }
 
         Section("controle do tempo")
@@ -248,6 +250,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     if (dialog == "actions") ActionOrderDialog(onDismiss = { dialog = null })
 
     when (dialog) {
+        "castQuality" -> ChoiceDialog(
+            "qualidade na TV",
+            Settings.CAST_QUALITY_OPTIONS.map { (if (it >= 2160) "4K (2160p)" else "${it}p") to it },
+            castQuality, { dialog = null },
+        ) { Settings.setCastQuality(it); dialog = null }
         "lumia" -> com.tubo.android.ui.components.LumiaPickerDialog("sincronizar com o Lumia", onDismiss = { dialog = null }) { lumia ->
             dialog = null
             lumiaMessage = "sincronizando com ${lumia.name}…"
