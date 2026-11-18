@@ -78,6 +78,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val updateState by Updater.state.collectAsState()
     val castQuality by Settings.castQuality.collectAsState()
     val queueAutoplay by Settings.queueAutoplay.collectAsState()
+    val discoverOn by Settings.discoverEnabled.collectAsState()
+    val blockedCount = Settings.blockedChannels.collectAsState().value.size
     var lumiaMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
@@ -135,6 +137,12 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         SettingRow("qualidade na TV (Chromecast)", if (castQuality >= 2160) "até 4K" else "até ${castQuality}p") { dialog = "castQuality" }
         SettingRow("botões abaixo do vídeo", "escolher a ordem e esconder os que não usa") { dialog = "actions" }
+
+        Section("descobrir")
+        SwitchRow("aba descobrir", "Recomendações feitas no celular a partir do seu histórico, sem conta", discoverOn, Settings::setDiscoverEnabled)
+        if (blockedCount > 0) {
+            SettingRow("canais que não recomendo", "$blockedCount canal(is) · tocar para liberar todos") { Settings.clearBlockedChannels() }
+        }
 
         Section("controle do tempo")
         SwitchRow("esconder Shorts", "Na busca, nos relacionados, nos canais e no feed", hideShorts, Settings::setHideShorts)

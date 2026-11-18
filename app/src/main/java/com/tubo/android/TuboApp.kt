@@ -21,6 +21,7 @@ class TuboApp : Application(), SingletonImageLoader.Factory {
         Settings.init(this)
         com.tubo.android.data.Library.init(this)
         com.tubo.android.cast.CastController.init(this)
+        com.tubo.android.data.Discover.init(this)
         NewPipe.init(
             NewPipeDownloader(Http.client),
             Localization("pt", "BR"),

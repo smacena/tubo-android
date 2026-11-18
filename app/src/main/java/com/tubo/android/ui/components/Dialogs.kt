@@ -120,6 +120,19 @@ fun VideoMenuDialog(video: VideoItem, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(12.dp),
                     )
                 }
+                video.channelUrl?.let { ch ->
+                    item(key = "block") {
+                        Text(
+                            "não recomendar este canal",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                com.tubo.android.data.Discover.hideChannel(ch)
+                                android.widget.Toast.makeText(context, "não vai mais aparecer em descobrir", android.widget.Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }.padding(12.dp),
+                        )
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("pronto") } },

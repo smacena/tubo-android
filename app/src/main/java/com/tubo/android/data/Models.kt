@@ -21,6 +21,7 @@ data class VideoItem(
     val uploadedText: String?,
     val isLive: Boolean,
     val isShort: Boolean,
+    val channelAvatar: String? = null,
 ) : ListItem
 
 data class ChannelItem(

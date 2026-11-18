@@ -136,6 +136,15 @@ object YouTubeRepository {
         ItemsPage(result.items.mapNotNull(::toListItem), result.nextPage)
     }
 
+    // ---------- Em alta (listas públicas do YouTube) ----------
+
+    /** Em alta por categoria (trending_music, trending_gaming...). */
+    suspend fun trending(kioskId: String): List<ListItem> = io {
+        val extractor = yt.kioskList.getExtractorById(kioskId, null)
+        extractor.fetchPage()
+        org.schabi.newpipe.extractor.kiosk.KioskInfo.getInfo(extractor).relatedItems.mapNotNull(::toListItem)
+    }
+
     // ---------- Feed ----------
 
     /** Um vídeo do feed com a data de publicação (em ms), quando conhecida. */
@@ -191,6 +200,7 @@ object YouTubeRepository {
             isLive = item.streamType == StreamType.LIVE_STREAM ||
                 item.streamType == StreamType.AUDIO_LIVE_STREAM,
             isShort = item.isShortFormContent || item.url.contains("/shorts/"),
+            channelAvatar = item.uploaderAvatars.best(small = true),
         )
         is ChannelInfoItem -> ChannelItem(
             url = item.url,

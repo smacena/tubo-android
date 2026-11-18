@@ -109,6 +109,20 @@ object Settings {
     /** Chave de leitura do GitHub (só se o repositório for privado). */
     val githubToken: StateFlow<String> = _githubToken.asStateFlow()
 
+    private val _discoverEnabled = MutableStateFlow(true)
+    /** Aba "descobrir" (recomendações calculadas no celular). */
+    val discoverEnabled: StateFlow<Boolean> = _discoverEnabled.asStateFlow()
+    fun setDiscoverEnabled(on: Boolean) { _discoverEnabled.value = on; prefs.edit().putBoolean("discover", on).apply() }
+
+    private val _blockedChannels = MutableStateFlow<Set<String>>(emptySet())
+    /** Canais que nunca aparecem em "descobrir". */
+    val blockedChannels: StateFlow<Set<String>> = _blockedChannels.asStateFlow()
+    fun blockChannel(url: String) {
+        _blockedChannels.value = _blockedChannels.value + url
+        prefs.edit().putStringSet("blocked_channels", _blockedChannels.value).apply()
+    }
+    fun clearBlockedChannels() { _blockedChannels.value = emptySet(); prefs.edit().remove("blocked_channels").apply() }
+
     private val _queueAutoplay = MutableStateFlow(true)
     /** Ao terminar um vídeo, toca o próximo da fila. */
     val queueAutoplay: StateFlow<Boolean> = _queueAutoplay.asStateFlow()
@@ -147,6 +161,8 @@ object Settings {
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
         _castQuality.value = prefs.getInt("cast_quality", 2160)
         _queueAutoplay.value = prefs.getBoolean("queue_autoplay", true)
+        _discoverEnabled.value = prefs.getBoolean("discover", true)
+        _blockedChannels.value = prefs.getStringSet("blocked_channels", null)?.toSet() ?: emptySet()
         val saved = prefs.getString("action_order", "").orEmpty().split(',')
             .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }
         // Botões novos entram na posição padrão deles

@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -152,7 +153,9 @@ fun HomeScreen(
     onOpen: (com.tubo.android.ui.Screen) -> Unit,
     onOpenLink: (String) -> Boolean,
 ) {
-    val pages = listOf("novidades", "inscrições", "biblioteca", "busca")
+    val discoverOn by com.tubo.android.data.Settings.discoverEnabled.collectAsState()
+    val pages = if (discoverOn) listOf("novidades", "descobrir", "inscrições", "biblioteca", "busca")
+    else listOf("novidades", "inscrições", "biblioteca", "busca")
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
 
@@ -164,7 +167,7 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
-            IconButton(onClick = { scope.launch { pager.animateScrollToPage(3) } }) {
+            IconButton(onClick = { scope.launch { pager.animateScrollToPage(pages.lastIndex) } }) {
                 Icon(Icons.Filled.Search, contentDescription = "buscar", tint = MaterialTheme.colorScheme.onBackground)
             }
             IconButton(onClick = onOpenSettings) {
@@ -177,10 +180,11 @@ fun HomeScreen(
             onSelect = { scope.launch { pager.animateScrollToPage(it) } },
         )
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-            when (page) {
-                0 -> FeedPage(onOpenItem)
-                1 -> SubscriptionsPage(onOpenItem)
-                2 -> LibraryPage(onOpen)
+            when (pages[page]) {
+                "novidades" -> FeedPage(onOpenItem)
+                "descobrir" -> DiscoverPage(onOpenItem)
+                "inscrições" -> SubscriptionsPage(onOpenItem)
+                "biblioteca" -> LibraryPage(onOpen)
                 else -> SearchPage(onOpenItem, onOpenLink)
             }
         }
