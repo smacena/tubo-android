@@ -122,6 +122,13 @@ Sem esses segredos, o Actions ainda compila (o APK fica nos *Artifacts*), mas n�
 Guarde o `tubo.jks` em lugar seguro. Se ele se perder, a próxima versão não poderá ser
 instalada por cima da atual.
 
+## Atualização automática
+
+O app confere a cada 12 h se há versão nova e se instala sozinho. As versões ficam
+também no repositório **público** `smacena/tubo-versoes` (só os APKs, sem código nem
+chave), publicadas pelo GitHub Actions com o segredo `TUBO_VERSOES_TOKEN`. Assim os
+apps de quem não tem acesso ao código também se atualizam.
+
 ## Quando o YouTube mudar algo
 
 Em geral o NewPipeExtractor é consertado em poucos dias. Para atualizar, troque a versão em
