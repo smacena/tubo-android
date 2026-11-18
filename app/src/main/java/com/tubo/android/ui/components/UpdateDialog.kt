@@ -56,6 +56,12 @@ fun UpdateDialog() {
             },
             confirmButton = {},
         )
+        is Updater.State.Installing -> AlertDialog(
+            onDismissRequest = Updater::dismiss,
+            title = { Text("instalando atualização") },
+            text = { Text("O Tubo vai fechar e abrir na versão nova.") },
+            confirmButton = { TextButton(onClick = Updater::dismiss) { Text("ok") } },
+        )
         else -> {}
     }
 }

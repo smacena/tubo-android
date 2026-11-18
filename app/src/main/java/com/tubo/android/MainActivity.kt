@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity(), ActivityActions {
 
     override fun onResume() {
         super.onResume()
+        com.tubo.android.data.AppVisibility.foreground = true
         skipPipOnce = false
         pipWasActive = false
         updatePipParams()
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity(), ActivityActions {
 
     override fun onStop() {
         super.onStop()
+        com.tubo.android.data.AppVisibility.foreground = false
         // A janela flutuante foi fechada (no "x" ou arrastando): para de tocar
         if (pipWasActive && !isChangingConfigurations) {
             connection.pause()

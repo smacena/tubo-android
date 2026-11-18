@@ -63,3 +63,18 @@ jobs:
           name: Tubo 0.1.${{ github.run_number }}
           files: dist/*.apk
           generate_release_notes: true
+
+      # Cópia pública só do APK (repositório tubo-versoes): os apps de quem não tem
+      # acesso ao código se atualizam sozinhos por aqui, sem chave nenhuma
+      - name: Publicar APK no repositório público
+        env:
+          VERSOES_TOKEN: ${{ secrets.TUBO_VERSOES_TOKEN }}
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.TUBO_KEYSTORE_PATH != '' && env.VERSOES_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: smacena/tubo-versoes
+          token: ${{ secrets.TUBO_VERSOES_TOKEN }}
+          tag_name: v0.1.${{ github.run_number }}
+          name: Tubo 0.1.${{ github.run_number }}
+          files: dist/*.apk
+          body: Versão 0.1.${{ github.run_number }} do Tubo. O app se atualiza sozinho.
