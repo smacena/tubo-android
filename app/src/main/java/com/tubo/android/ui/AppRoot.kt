@@ -67,6 +67,14 @@ fun AppRoot(
         if (fullscreen) actions.setFullscreen(false) else navigator.back()
     }
 
+    // A fila começou o próximo vídeo: se a página de vídeo está aberta, mostra o novo
+    val autoAdvanced by com.tubo.android.player.PlayerModes.autoAdvancedTo.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(autoAdvanced) {
+        val url = autoAdvanced ?: return@LaunchedEffect
+        if (navigator.current.screen is Screen.Video) navigator.replaceTop(Screen.Video(url))
+        com.tubo.android.player.PlayerModes.setAutoAdvanced(null)
+    }
+
     val openItem: (ListItem) -> Unit = { item ->
         when (item) {
             is VideoItem -> navigator.open(Screen.Video(LinkResolver.canonicalVideoUrl(item.url)))

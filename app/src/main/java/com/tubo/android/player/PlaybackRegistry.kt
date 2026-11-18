@@ -34,9 +34,21 @@ object PlaybackRegistry {
     }
 
     /** Busca (se preciso) e escolhe os streams com a qualidade padrão da rede atual. */
-    suspend fun ensureResolved(url: String, height: Int = Settings.preferredQuality()): ResolvedMedia {
-        resolved[url]?.let { return it }
+    suspend fun ensureResolved(
+        url: String,
+        height: Int = Settings.preferredQuality(),
+        audioOnly: Boolean = PlayerModes.podcast.value,
+    ): ResolvedMedia {
+        resolved[url]?.takeIf { it.audioOnly == audioOnly || it.isLocal }?.let { return it }
+        com.tubo.android.download.Downloads.completed(url)?.let { d ->
+            return ResolvedMedia(
+                videoUrl = url,
+                pieces = listOf(MediaPiece.Progressive(android.net.Uri.fromFile(java.io.File(d.filePath!!)).toString())),
+                subtitles = emptyList(), height = d.height, availableHeights = emptyList(),
+                durationSeconds = d.durationSeconds, audioOnly = d.kind == "audio", isLocal = true,
+            ).also(::putResolved)
+        }
         val d = details[url] ?: YouTubeRepository.video(url).also(::putDetails)
-        return MediaResolver.resolve(d.info, height).also(::putResolved)
+        return MediaResolver.resolve(d.info, height, audioOnly).also(::putResolved)
     }
 }

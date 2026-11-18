@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Cast
@@ -312,6 +313,8 @@ private fun VideoDetailsList(
     val notesFlow = remember(details.url) { Library.notesFor(details.url) }
     val notes by notesFlow.collectAsState(initial = emptyList())
     var addingNoteAt by remember { mutableStateOf<Long?>(null) }
+    val queueItems by com.tubo.android.data.Queue.items.collectAsState(initial = emptyList())
+    val queueCount = queueItems.size
     val downloadFlow = remember(details.url) { com.tubo.android.download.Downloads.observe(details.url) }
     val download by downloadFlow.collectAsState(initial = null)
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -395,6 +398,10 @@ private fun VideoDetailsList(
                 val hidden by Settings.hiddenActions.collectAsState()
                 order.filter { it !in hidden }.forEach { action ->
                     when (action) {
+                        VideoAction.QUEUE -> ActionTile(
+                            Icons.AutoMirrored.Filled.QueueMusic,
+                            if (queueCount > 0) "fila ($queueCount)" else "fila",
+                        ) { dialog = "queue" }
                         VideoAction.SPEED -> ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
                         VideoAction.QUALITY -> if (playerState.availableHeights.isNotEmpty()) {
                             ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
@@ -632,6 +639,13 @@ private fun VideoDetailsList(
                 }) { Text(if (download?.isDone == true) "apagar download" else "cancelar") }
             },
         )
+        "queue" -> com.tubo.android.ui.components.QueueDialog(
+            currentUrl = details.url,
+            onDismiss = { dialog = null },
+        ) { url ->
+            dialog = null
+            onOpen(Screen.Video(url))
+        }
         "lumia" -> com.tubo.android.ui.components.LumiaPickerDialog("mandar para o Lumia", onDismiss = { dialog = null }) { lumia ->
             dialog = null
             val pos = connection.controller.value?.currentPosition ?: 0

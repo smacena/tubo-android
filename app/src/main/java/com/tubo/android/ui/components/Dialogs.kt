@@ -73,11 +73,32 @@ fun VideoMenuDialog(video: VideoItem, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
 
+    val queue by com.tubo.android.data.Queue.items.collectAsState(initial = emptyList())
+    val inQueue = queue.any { it.url == video.url }
+    val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("salvar em") },
         text = {
             LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                item(key = "fila") {
+                    Text(
+                        if (inQueue) "✓ na fila a seguir (tocar para tirar)" else "+ adicionar à fila a seguir",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            scope.launch {
+                                if (inQueue) {
+                                    com.tubo.android.data.Queue.remove(video.url)
+                                } else {
+                                    val n = com.tubo.android.data.Queue.add(video)
+                                    android.widget.Toast.makeText(context, "na fila ($n)", android.widget.Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                }
+                            }
+                        }.padding(12.dp),
+                    )
+                }
                 items(playlists, key = { it.id }) { p ->
                     val checked = p.id in containing
                     Row(

@@ -127,6 +127,19 @@ data class Download(
     val isDone get() = status == "done"
 }
 
+/** Vídeo na fila "a seguir" (sai sozinho quando é assistido até o fim). */
+@Entity(tableName = "queue")
+data class QueueEntry(
+    @PrimaryKey val url: String,
+    val title: String,
+    val thumbnail: String?,
+    val channelName: String?,
+    val channelUrl: String?,
+    val durationSeconds: Long,
+    val position: Int,
+    val addedAt: Long,
+)
+
 /** Playlist com a contagem de vídeos e a capa (miniatura do mais recente). */
 data class PlaylistSummary(val id: Long, val name: String, val count: Int, val thumbnail: String?)
 
@@ -307,6 +320,27 @@ interface DownloadDao {
 }
 
 @Dao
+interface QueueDao {
+    @Query("SELECT * FROM queue ORDER BY position, addedAt")
+    fun observe(): Flow<List<QueueEntry>>
+
+    @Query("SELECT * FROM queue ORDER BY position, addedAt")
+    suspend fun all(): List<QueueEntry>
+
+    @Upsert
+    suspend fun upsert(entry: QueueEntry)
+
+    @Upsert
+    suspend fun upsertAll(entries: List<QueueEntry>)
+
+    @Query("DELETE FROM queue WHERE url = :url")
+    suspend fun delete(url: String)
+
+    @Query("DELETE FROM queue")
+    suspend fun clear()
+}
+
+@Dao
 interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY watchedAt DESC LIMIT 1000")
     fun observe(): Flow<List<HistoryEntry>>
@@ -364,12 +398,12 @@ interface ProgressDao {
     entities = [
         Subscription::class, FeedVideo::class, WatchProgress::class,
         ChannelGroup::class, GroupMember::class, LocalPlaylist::class, PlaylistEntry::class, HistoryEntry::class,
-        Note::class, Download::class,
+        Note::class, Download::class, QueueEntry::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     // Atualiza o banco de quem já tem o app sem apagar nada
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class TuboDatabase : RoomDatabase() {
     abstract fun subscriptions(): SubscriptionDao
@@ -380,6 +414,7 @@ abstract class TuboDatabase : RoomDatabase() {
     abstract fun history(): HistoryDao
     abstract fun notes(): NoteDao
     abstract fun downloads(): DownloadDao
+    abstract fun queue(): QueueDao
 
     companion object {
         @Volatile private var instance: TuboDatabase? = null

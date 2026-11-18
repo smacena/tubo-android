@@ -53,6 +53,58 @@ class PlaybackExtras(
         }
     }
 
+    override fun onPlaybackStateChanged(state: Int) {
+        if (state != Player.STATE_ENDED) return
+        val finished = player.currentMediaItem?.mediaId ?: return
+        saveProgress()
+        scope.launch {
+            // Assistido até o fim: sai da fila ("fecha a aba")
+            runCatching { com.tubo.android.data.Queue.remove(finished) }
+            if (com.tubo.android.data.Settings.queueAutoplay.value) playNextInQueue(finished)
+        }
+    }
+
+    /** Botão "próximo" (fone/notificação): vai para o próximo da fila, se houver. */
+    fun skipToNext(): Boolean {
+        val current = player.currentMediaItem?.mediaId
+        scope.launch {
+            if (!playNextInQueue(current)) {
+                // Fila vazia: avança 10 s, como antes
+                player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
+            }
+        }
+        return true
+    }
+
+    /** Toca o próximo da fila; false se a fila estiver vazia ou não der para tocar. */
+    private suspend fun playNextInQueue(currentUrl: String?): Boolean {
+        val next = runCatching { com.tubo.android.data.Queue.next(currentUrl) }.getOrNull() ?: return false
+        return runCatching {
+            PlaybackRegistry.ensureResolved(next.url)
+            val start = com.tubo.android.data.Library.resumePosition(next.url)
+            val item = androidx.media3.common.MediaItem.Builder()
+                .setMediaId(next.url)
+                .setUri(PlaybackRegistry.resolved(next.url)!!.pieces.first().uri)
+                .setMediaMetadata(
+                    androidx.media3.common.MediaMetadata.Builder()
+                        .setTitle(next.title).setArtist(next.channelName)
+                        .setArtworkUri(next.thumbnail?.let(android.net.Uri::parse)).setIsPlayable(true).build(),
+                )
+                .build()
+            PlayerModes.setAutoAdvanced(next.url)
+            player.setMediaItem(item, start)
+            player.setPlaybackSpeed(com.tubo.android.data.Settings.speedFor(next.channelUrl) ?: 1f)
+            player.prepare()
+            player.play()
+            with(com.tubo.android.data.Queue) { com.tubo.android.data.Library.recordHistory(next.toVideoItem()) }
+            true
+        }.getOrElse {
+            // Não deu para tocar este: tira da fila e tenta o seguinte
+            com.tubo.android.data.Queue.remove(next.url)
+            playNextInQueue(currentUrl)
+        }
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying) {
             if (tickJob?.isActive != true) tickJob = scope.launch { tick() }

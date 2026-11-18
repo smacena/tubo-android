@@ -46,6 +46,15 @@ class Navigator {
         stack.add(BackStackEntry(screen))
     }
 
+    /** Troca a tela do topo (ex.: a fila começou o próximo vídeo sozinha). */
+    fun replaceTop(screen: Screen) {
+        if (current.screen == screen) return
+        lastWasBack = false
+        val old = stack.removeAt(stack.lastIndex)
+        stack.add(BackStackEntry(screen))
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ old.viewModelStore.clear() }, 800)
+    }
+
     fun back(): Boolean {
         if (stack.size <= 1) return false
         pop()

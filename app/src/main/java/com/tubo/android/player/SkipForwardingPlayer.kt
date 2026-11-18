@@ -9,7 +9,11 @@ import androidx.media3.common.Player
  * Faz os botões "próximo/anterior" (fone, notificação, relógio) pularem no tempo:
  * ±30 s no modo podcast e ±10 s no modo normal, já que o app toca um vídeo por vez.
  */
-class SkipForwardingPlayer(player: Player) : ForwardingPlayer(player) {
+class SkipForwardingPlayer(
+    player: Player,
+    /** Pula para o próximo da fila (fora do modo podcast). */
+    private val onNext: () -> Unit = {},
+) : ForwardingPlayer(player) {
 
     private fun step() = if (PlayerModes.podcast.value) 30_000L else 10_000L
 
@@ -20,8 +24,11 @@ class SkipForwardingPlayer(player: Player) : ForwardingPlayer(player) {
         seekTo(target.coerceIn(0, max))
     }
 
-    override fun seekToNext() = skip(true)
-    override fun seekToNextMediaItem() = skip(true)
+    override fun seekToNext() = next()
+    override fun seekToNextMediaItem() = next()
+
+    // No modo podcast, "próximo" avança 30 s; no normal, vai para o próximo da fila
+    private fun next() = if (PlayerModes.podcast.value) skip(true) else onNext()
     override fun seekToPrevious() = skip(false)
     override fun seekToPreviousMediaItem() = skip(false)
 

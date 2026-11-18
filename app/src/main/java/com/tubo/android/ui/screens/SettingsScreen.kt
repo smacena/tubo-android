@@ -77,6 +77,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val githubToken by Settings.githubToken.collectAsState()
     val updateState by Updater.state.collectAsState()
     val castQuality by Settings.castQuality.collectAsState()
+    val queueAutoplay by Settings.queueAutoplay.collectAsState()
     var lumiaMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
@@ -128,6 +129,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
         SwitchRow("janela flutuante ao sair do app", "Ao apertar o botão de início com um vídeo tocando", autoPip, Settings::setAutoPip)
 
+        SwitchRow("tocar o próximo da fila sozinho", "Ao terminar um vídeo, ele sai da fila e começa o próximo", queueAutoplay, Settings::setQueueAutoplay)
         SwitchRow("legendas traduzidas", "Oferece legenda em português quando o vídeo não tem", translatedSubs, Settings::setTranslatedSubtitles)
         SwitchRow("lembrar velocidade por canal", "Cada canal volta na velocidade que você usou nele", speedPerChannel, Settings::setSpeedPerChannel)
 

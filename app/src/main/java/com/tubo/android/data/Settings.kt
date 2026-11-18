@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Botões que ficam abaixo do vídeo, na ordem padrão. */
 enum class VideoAction(val label: String) {
+    QUEUE("fila a seguir"),
     SPEED("velocidade"),
     QUALITY("qualidade"),
     SUBTITLES("legendas"),
@@ -108,6 +109,11 @@ object Settings {
     /** Chave de leitura do GitHub (só se o repositório for privado). */
     val githubToken: StateFlow<String> = _githubToken.asStateFlow()
 
+    private val _queueAutoplay = MutableStateFlow(true)
+    /** Ao terminar um vídeo, toca o próximo da fila. */
+    val queueAutoplay: StateFlow<Boolean> = _queueAutoplay.asStateFlow()
+    fun setQueueAutoplay(on: Boolean) { _queueAutoplay.value = on; prefs.edit().putBoolean("queue_autoplay", on).apply() }
+
     private val _castQuality = MutableStateFlow(2160)
     /** Qualidade máxima ao transmitir para a TV (o celular continua até 1080p). */
     val castQuality: StateFlow<Int> = _castQuality.asStateFlow()
@@ -140,10 +146,13 @@ object Settings {
         _feedMinMinutes.value = prefs.getInt("feed_min_minutes", 0)
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
         _castQuality.value = prefs.getInt("cast_quality", 2160)
+        _queueAutoplay.value = prefs.getBoolean("queue_autoplay", true)
         val saved = prefs.getString("action_order", "").orEmpty().split(',')
             .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }
-        // Botões novos (de versões futuras) entram no fim
-        _actionOrder.value = (saved + VideoAction.entries.filter { it !in saved }).distinct()
+        // Botões novos entram na posição padrão deles
+        val merged = saved.toMutableList()
+        VideoAction.entries.forEachIndexed { i, a -> if (a !in merged) merged.add(i.coerceAtMost(merged.size), a) }
+        _actionOrder.value = merged.distinct()
         _hiddenActions.value = prefs.getString("hidden_actions", "").orEmpty().split(',')
             .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }.toSet()
         _githubToken.value = prefs.getString("github_token", "").orEmpty()

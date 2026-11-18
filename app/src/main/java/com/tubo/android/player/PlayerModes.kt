@@ -18,6 +18,11 @@ object PlayerModes {
     /** O limite diário bloqueou a reprodução. */
     val limitReached: StateFlow<Boolean> = _limitReached.asStateFlow()
 
+    private val _autoAdvancedTo = MutableStateFlow<String?>(null)
+    /** Vídeo que a fila começou sozinha (a interface troca a página para ele). */
+    val autoAdvancedTo: StateFlow<String?> = _autoAdvancedTo.asStateFlow()
+    fun setAutoAdvanced(url: String?) { _autoAdvancedTo.value = url }
+
     fun setPodcast(on: Boolean) { _podcast.value = on }
 
     fun setSleepTimer(minutes: Int) {
