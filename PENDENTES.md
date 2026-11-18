@@ -2,7 +2,7 @@
 
 Itens pedidos pelo dono do app. **Só implementar quando ele pedir** uma atualização futura.
 
-## Janela de "novidades da versão"
+## ~~Janela de "novidades da versão"~~ (feito na 0.1.28)
 
 - Ao abrir o app numa versão nova (depois de atualizar), mostrar **uma única vez** uma
   janelinha com as alterações feitas naquela versão, como alguns apps fazem.

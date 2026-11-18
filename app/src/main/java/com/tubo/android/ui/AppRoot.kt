@@ -143,6 +143,7 @@ fun AppRoot(
 
         menuVideo?.let { VideoMenuDialog(it, onDismiss = { menuVideo = null }) }
         com.tubo.android.ui.components.UpdateDialog()
+        com.tubo.android.ui.components.WhatsNewDialog()
 
         val casting by com.tubo.android.cast.CastController.state.collectAsState()
         if (!immersive) {
