@@ -13,7 +13,10 @@ import androidx.compose.ui.platform.LocalContext
 import com.tubo.android.BuildConfig
 
 /** Novidades desta versão: trocar o texto a cada versão que tiver algo a contar. */
-private const val WHATS_NEW = "Teste de atualização: se você está vendo isto, o Tubo se atualizou sozinho."
+private const val WHATS_NEW =
+    "• Busca na aba inscrições\n" +
+    "• Silenciar um canal direto na lista (ícone de sino)\n" +
+    "• Transmitindo para a TV: o volume do celular controla a TV e há botões de −30 s e +30 s"
 
 /** Janela de novidades: aparece uma única vez, ao abrir uma versão nova. */
 @Composable

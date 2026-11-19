@@ -22,6 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -176,15 +179,37 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
     var importing by remember { mutableStateOf(false) }
     var assigning by remember { mutableStateOf<com.tubo.android.data.db.Subscription?>(null) }
     var editingGroup by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var muteMenuFor by remember { mutableStateOf<String?>(null) }
 
-    val shown = remember(subs, group, members) {
+    val shown = remember(subs, group, members, query) {
         val channels = group?.let { members[it].orEmpty() }
-        subs.orEmpty().filter { channels == null || it.url in channels }
+        val q = normalize(query.trim())
+        subs.orEmpty()
+            .filter { channels == null || it.url in channels }
+            // Busca pelo nome, sem diferenciar maiúsculas nem acentos
+            .filter { q.isEmpty() || normalize(it.name).contains(q) }
     }
 
     Column(Modifier.fillMaxSize()) {
         GroupChips(group, { group = it }) {
             if (group != null) Chip("editar grupo", false) { editingGroup = true }
+        }
+        if (!subs.isNullOrEmpty()) {
+            androidx.compose.material3.OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("buscar canal") },
+                singleLine = true,
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "limpar") }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TextButton(onClick = { importing = true }) { Text("importar do YouTube", color = MaterialTheme.colorScheme.primary) }
@@ -193,7 +218,10 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
             subs == null -> Box(Modifier.fillMaxSize())
             subs!!.isEmpty() -> EmptyMessage("nenhum canal", "As inscrições ficam salvas só no celular, sem conta Google.")
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                if (shown.isEmpty()) item { EmptyMessage("grupo vazio", "Toque e segure num canal para colocá-lo em grupos.") }
+                if (shown.isEmpty()) item {
+                    if (query.isNotBlank()) EmptyMessage("nenhum canal com \"${query.trim()}\"")
+                    else EmptyMessage("grupo vazio", "Toque e segure num canal para colocá-lo em grupos.")
+                }
                 items(shown, key = { it.url }) { sub ->
                     Row(
                         Modifier
@@ -219,6 +247,36 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
                                 .joinToString()
                             if (names.isNotEmpty()) {
                                 Text(names, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        // Silenciar direto na lista, sem abrir o canal
+                        val muted = sub.mutedUntil > System.currentTimeMillis()
+                        Box {
+                            IconButton(onClick = { muteMenuFor = sub.url }) {
+                                Icon(
+                                    if (muted) Icons.Filled.NotificationsOff
+                                    else Icons.Filled.NotificationsNone,
+                                    contentDescription = if (muted) "silenciado" else "silenciar",
+                                    tint = if (muted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = muteMenuFor == sub.url,
+                                onDismissRequest = { muteMenuFor = null },
+                            ) {
+                                val day = 24L * 60 * 60 * 1000
+                                listOf("silenciar 1 dia" to day, "silenciar 1 semana" to 7 * day, "silenciar 1 mês" to 30 * day).forEach { (label, ms) ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = { muteMenuFor = null; scope.launch { Library.muteChannel(sub.url, ms) } },
+                                    )
+                                }
+                                if (muted) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("reativar no feed") },
+                                        onClick = { muteMenuFor = null; scope.launch { Library.muteChannel(sub.url, 0) } },
+                                    )
+                                }
                             }
                         }
                     }
@@ -609,3 +667,7 @@ private fun HistoryEntry.toItem() = VideoItem(
     url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = null,
     durationSeconds = durationSeconds, viewCount = -1, uploadedText = null, isLive = false, isShort = false,
 )
+
+/** Texto em minúsculas e sem acentos, para buscar "musica" e achar "Música". */
+private fun normalize(text: String): String =
+    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
