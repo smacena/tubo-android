@@ -109,6 +109,8 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
     val subs by Library.subscriptions.collectAsState(initial = null)
     val members by Library.groupMembers.collectAsState(initial = emptyMap())
     val refreshing by Library.refreshing.collectAsState()
+    val manualRefresh by Library.manualRefresh.collectAsState()
+    val progress by Library.refreshProgress.collectAsState()
     val errors by Library.lastRefreshErrors.collectAsState()
     val scope = rememberCoroutineScope()
     var group by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -136,9 +138,17 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         GroupChips(group, { group = it })
+        if (refreshing && !manualRefresh && progress.second > 0) {
+            Text(
+                "atualizando… ${progress.first} de ${progress.second} canais",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
         PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = { scope.launch { Library.refreshFeed() } },
+            isRefreshing = manualRefresh,
+            onRefresh = { scope.launch { Library.refreshFeed(manual = true) } },
             modifier = Modifier.fillMaxSize(),
         ) {
             when {

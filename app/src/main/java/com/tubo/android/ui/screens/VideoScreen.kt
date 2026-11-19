@@ -368,7 +368,7 @@ private fun VideoDetailsList(
                 Text(
                     Format.joinDot(
                         if (details.isLive) "ao vivo" else Format.views(details.viewCount),
-                        details.uploadedText,
+                        Format.ago(details.uploadedText),
                         if (details.likeCount > 0) "${Format.compact(details.likeCount)} curtidas" else null,
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -800,7 +800,7 @@ private fun CommentRow(comment: Comment) {
         )
         Column(Modifier.weight(1f)) {
             Text(
-                Format.joinDot(if (comment.pinned) "📌 ${comment.author}" else comment.author, comment.whenText),
+                Format.joinDot(if (comment.pinned) "📌 ${comment.author}" else comment.author, Format.ago(comment.whenText)),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

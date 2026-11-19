@@ -177,17 +177,31 @@ object Library {
         }
     }
 
-    /** Busca os vídeos novos de todos os canais inscritos (4 de cada vez). */
-    suspend fun refreshFeed() {
+    private val _manualRefresh = MutableStateFlow(false)
+    /** Atualização pedida pela pessoa (puxando a tela): só aí aparece a bolinha grande. */
+    val manualRefresh: StateFlow<Boolean> = _manualRefresh.asStateFlow()
+
+    /** Andamento: (canais prontos, total). */
+    private val _refreshProgress = MutableStateFlow(0 to 0)
+    val refreshProgress: StateFlow<Pair<Int, Int>> = _refreshProgress.asStateFlow()
+
+    /** Busca os vídeos novos de todos os canais inscritos (6 de cada vez). */
+    suspend fun refreshFeed(manual: Boolean = false) {
+        if (manual) _manualRefresh.value = true
         if (_refreshing.value) return
         _refreshing.value = true
         try {
             val subs = db.subscriptions().all()
-            val semaphore = Semaphore(4)
+            val semaphore = Semaphore(6)
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            _refreshProgress.value = 0 to subs.size
             val errors = coroutineScope {
                 subs.map { sub ->
                     async(Dispatchers.IO) {
-                        semaphore.withPermit { runCatching { refreshChannel(sub) }.isFailure }
+                        semaphore.withPermit {
+                            runCatching { refreshChannel(sub) }.isFailure
+                                .also { _refreshProgress.value = done.incrementAndGet() to subs.size }
+                        }
                     }
                 }.awaitAll().count { it }
             }
@@ -195,6 +209,7 @@ object Library {
             db.feed().deleteOlderThan(System.currentTimeMillis() - FEED_MAX_AGE_MS)
         } finally {
             _refreshing.value = false
+            _manualRefresh.value = false
         }
     }
 

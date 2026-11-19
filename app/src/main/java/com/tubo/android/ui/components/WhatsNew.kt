@@ -15,8 +15,8 @@ import com.tubo.android.BuildConfig
 /** Novidades desta versão: trocar o texto a cada versão que tiver algo a contar. */
 private const val WHATS_NEW =
     "• Nova aba estreias: vídeos agendados ficam lá, com sino para ser avisado quando forem ao ar\n" +
-    "• Novidades não mostram mais estreias que ainda não saíram\n" +
-    "• Títulos no idioma original (o YouTube estava traduzindo para o inglês)"
+    "• Títulos e datas no idioma original/português\n" +
+    "• Novidades atualiza mais rápido e só mostra a bolinha quando você puxa a tela"
 
 /** Janela de novidades: aparece uma única vez, ao abrir uma versão nova. */
 @Composable

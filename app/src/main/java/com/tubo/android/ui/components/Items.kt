@@ -131,10 +131,10 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
             )
             Text(
                 if (item.isUpcoming && item.premiereAt > 0) Format.premiere(item.premiereAt)
-                else Format.joinDot(Format.views(item.viewCount), item.uploadedText),
+                else Format.joinDot(Format.views(item.viewCount), Format.ago(item.uploadedText)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
             )
         }
         trailing?.invoke()

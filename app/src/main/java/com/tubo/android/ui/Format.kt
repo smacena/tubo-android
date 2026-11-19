@@ -35,7 +35,7 @@ object Format {
 
     fun speed(speed: Float): String = DecimalFormat("0.##", DecimalFormatSymbols(ptBR)).format(speed.toDouble()) + "x"
 
-    /** "estreia em 24/11 às 14:10 · em 3 dias" */
+    /** "em 3 h · 24/11, 14:10" (curto: o mais importante primeiro, cabe ao lado do sino) */
     fun premiere(atMs: Long): String {
         val zone = java.time.ZoneId.systemDefault()
         val at = java.time.Instant.ofEpochMilli(atMs).atZone(zone)
@@ -46,9 +46,32 @@ object Format {
             diff <= 0 -> "começando"
             diff < 60 * 60_000 -> "em ${diff / 60_000 + 1} min"
             diff < 24 * 60 * 60_000 -> "em ${diff / (60 * 60_000)} h"
-            else -> "em ${diff / (24 * 60 * 60_000)} dia(s)"
+            diff < 2 * 24 * 60 * 60_000 -> "amanhã"
+            else -> "em ${diff / (24 * 60 * 60_000)} dias"
         }
-        return "estreia em $day às $time · $rel"
+        return "$rel · $day, $time"
+    }
+
+    /** A biblioteca devolve datas em inglês ("8 minutes ago"): mostra em português. */
+    fun ago(text: String?): String? {
+        if (text.isNullOrBlank()) return text
+        val m = Regex("""(?i)^(streamed |premiered )?(\d+) (second|minute|hour|day|week|month|year)s? ago$""").find(text.trim()) ?: return text
+        val n = m.groupValues[2].toInt()
+        val unit = when (m.groupValues[3].lowercase()) {
+            "second" -> "s"
+            "minute" -> "min"
+            "hour" -> "h"
+            "day" -> if (n == 1) "dia" else "dias"
+            "week" -> if (n == 1) "semana" else "semanas"
+            "month" -> if (n == 1) "mês" else "meses"
+            else -> if (n == 1) "ano" else "anos"
+        }
+        val prefix = when (m.groupValues[1].trim().lowercase()) {
+            "streamed" -> "transmitido há "
+            "premiered" -> "estreou há "
+            else -> "há "
+        }
+        return "$prefix$n $unit"
     }
 
     fun joinDot(vararg parts: String?): String = parts.filterNot { it.isNullOrBlank() }.joinToString(" · ")

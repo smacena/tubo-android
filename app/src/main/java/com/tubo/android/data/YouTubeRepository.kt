@@ -1,6 +1,7 @@
 package com.tubo.android.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
@@ -154,15 +155,17 @@ object YouTubeRepository {
      * Vídeos mais recentes da aba "Vídeos" de um canal (sem Shorts nem lives),
      * numa única requisição.
      */
-    suspend fun channelLatestVideos(channelUrl: String): List<FeedEntry> = io {
+    suspend fun channelLatestVideos(channelUrl: String): List<FeedEntry> = kotlinx.coroutines.coroutineScope {
         val id = YoutubeChannelLinkHandlerFactory.getInstance().getId(channelUrl)
         val tab = YoutubeChannelTabLinkHandlerFactory.getInstance()
             .fromQuery(id, listOf(ChannelTabs.VIDEOS), "")
         // A biblioteca pede a lista em inglês e o YouTube traduz os títulos; o RSS do canal
-        // traz os títulos originais (e não depende de idioma)
-        val originals = runCatching { rssTitles(id.substringAfterLast('/')) }.getOrDefault(emptyMap())
+        // traz os títulos originais. Os dois pedidos correm ao mesmo tempo
+        val rss = async(kotlinx.coroutines.Dispatchers.IO) { runCatching { rssTitles(id.substringAfterLast('/')) }.getOrDefault(emptyMap()) }
+        val items = withContext(kotlinx.coroutines.Dispatchers.IO) { ChannelTabInfo.getInfo(yt, tab).relatedItems }
+        val originals = rss.await()
         val now = System.currentTimeMillis()
-        ChannelTabInfo.getInfo(yt, tab).relatedItems
+        items
             .filterIsInstance<StreamInfoItem>()
             .mapNotNull { stream ->
                 val base = toListItem(stream) as? VideoItem ?: return@mapNotNull null
