@@ -41,6 +41,8 @@ data class FeedVideo(
     val viewCount: Long,
     val isShort: Boolean,
     val isLive: Boolean,
+    /** Estreia agendada (ainda não publicada); a data de [uploadedAt] é a da estreia. */
+    @ColumnInfo(defaultValue = "0") val isUpcoming: Boolean = false,
 )
 
 /** Até onde a pessoa assistiu cada vídeo. */
@@ -366,6 +368,9 @@ interface FeedDao {
     @Query("SELECT * FROM feed_videos ORDER BY uploadedAt DESC LIMIT 500")
     fun observeFeed(): Flow<List<FeedVideo>>
 
+    @Query("SELECT * FROM feed_videos WHERE url = :url")
+    suspend fun get(url: String): FeedVideo?
+
     @Upsert
     suspend fun upsert(videos: List<FeedVideo>)
 
@@ -400,10 +405,10 @@ interface ProgressDao {
         ChannelGroup::class, GroupMember::class, LocalPlaylist::class, PlaylistEntry::class, HistoryEntry::class,
         Note::class, Download::class, QueueEntry::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     // Atualiza o banco de quem já tem o app sem apagar nada
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class TuboDatabase : RoomDatabase() {
     abstract fun subscriptions(): SubscriptionDao

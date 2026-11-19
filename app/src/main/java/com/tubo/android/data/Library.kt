@@ -221,10 +221,15 @@ object Library {
                     viewCount = v.item.viewCount,
                     isShort = v.item.isShort,
                     isLive = v.item.isLive,
+                    isUpcoming = v.upcoming,
                 )
             },
         )
         db.subscriptions().markRefreshed(sub.url, now)
+        // Estreia que mudou de horário: reagenda o aviso, se a pessoa pediu
+        videos.filter { it.upcoming && it.uploadedAt != null }.forEach { v ->
+            PremiereReminders.onPremiereTimeKnown(v.item.url, v.uploadedAt!!)
+        }
     }
 
     // ---------- Progresso (retomar de onde parou) ----------

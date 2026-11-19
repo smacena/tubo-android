@@ -22,6 +22,12 @@ data class VideoItem(
     val isLive: Boolean,
     val isShort: Boolean,
     val channelAvatar: String? = null,
+    /** O título já é o original (não traduzido pelo YouTube). */
+    val titleIsOriginal: Boolean = false,
+    /** Estreia agendada, ainda não publicada. */
+    val isUpcoming: Boolean = false,
+    /** Hora da estreia (ms), quando [isUpcoming]. */
+    val premiereAt: Long = 0,
 ) : ListItem
 
 data class ChannelItem(

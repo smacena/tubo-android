@@ -14,9 +14,9 @@ import com.tubo.android.BuildConfig
 
 /** Novidades desta versão: trocar o texto a cada versão que tiver algo a contar. */
 private const val WHATS_NEW =
-    "• Busca na aba inscrições\n" +
-    "• Silenciar um canal direto na lista (ícone de sino)\n" +
-    "• Transmitindo para a TV: o volume do celular controla a TV e há botões de −30 s e +30 s"
+    "• Nova aba estreias: vídeos agendados ficam lá, com sino para ser avisado quando forem ao ar\n" +
+    "• Novidades não mostram mais estreias que ainda não saíram\n" +
+    "• Títulos no idioma original (o YouTube estava traduzindo para o inglês)"
 
 /** Janela de novidades: aparece uma única vez, ao abrir uma versão nova. */
 @Composable

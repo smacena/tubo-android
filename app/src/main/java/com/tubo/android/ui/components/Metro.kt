@@ -136,6 +136,8 @@ fun Throwable.friendlyMessage(): String {
     return when {
         name.contains("UnknownHost") || name.contains("ConnectException") || name.contains("SocketTimeout") ->
             "Sem conexão com a internet."
+        (localizedMessage ?: "").contains("Premieres in") || (localizedMessage ?: "").contains("LIVE_STREAM_OFFLINE") ->
+            "Esta estreia ainda não começou. Veja a aba estreias para ser avisado."
         name.contains("ReCaptcha") -> "O YouTube pediu uma verificação. Tente de novo em alguns minutos."
         name.contains("AgeRestricted") -> "Vídeo com restrição de idade."
         name.contains("GeographicRestriction") -> "Vídeo indisponível no seu país."

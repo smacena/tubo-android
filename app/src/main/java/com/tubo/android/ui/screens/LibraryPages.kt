@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.NotificationsActive
+import android.os.Build
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Delete
@@ -123,6 +125,8 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
         feed.orEmpty()
             .asSequence()
             .filter { channels == null || it.channelUrl in channels }
+            // Estreias ficam na aba "estreias" até a hora de irem ao ar
+            .filter { it.uploadedAt <= now + 5 * 60_000 }
             .filter { it.channelUrl !in muted }
             .filter { v -> blocked.none { v.title.lowercase().contains(it) } }
             .filter { minMinutes == 0 || it.isLive || it.durationSeconds <= 0 || it.durationSeconds >= minMinutes * 60L }
@@ -656,7 +660,91 @@ fun DownloadsScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
 private fun FeedVideo.toItem() = VideoItem(
     url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = channelUrl,
     durationSeconds = durationSeconds, viewCount = viewCount, uploadedText = uploadedText, isLive = isLive, isShort = isShort,
+    // Títulos do feed já vêm originais (RSS); sem RSS, o oEmbed corrige na tela
+    titleIsOriginal = false,
+    isUpcoming = uploadedAt > System.currentTimeMillis(),
+    premiereAt = if (uploadedAt > System.currentTimeMillis()) uploadedAt else 0,
 )
+
+/** "estreias": vídeos agendados dos canais seguidos, com sino para ser avisado. */
+@Composable
+fun PremieresPage() {
+    val feed by Library.feed.collectAsState(initial = null)
+    val reminders by com.tubo.android.data.PremiereReminders.reminders.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pending by remember { mutableStateOf<Pair<VideoItem, Long>?>(null) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val p = pending ?: return@rememberLauncherForActivityResult
+        pending = null
+        enableReminder(context, p.first, p.second, warnIfBlocked = !granted)
+    }
+
+    val now = System.currentTimeMillis()
+    val upcoming = remember(feed) {
+        feed.orEmpty().filter { it.uploadedAt > System.currentTimeMillis() }.sortedBy { it.uploadedAt }
+    }
+    // Avisos pedidos para estreias que não estão mais na lista do feed (ex.: canal saiu)
+    val orphans = reminders.values.filter { r -> upcoming.none { it.url == r.url } && r.at > now }
+
+    if (upcoming.isEmpty() && orphans.isEmpty()) {
+        EmptyMessage("nenhuma estreia agendada", "Quando um canal que você segue agendar um vídeo, ele aparece aqui. Toque no sino para ser avisado quando for ao ar.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(upcoming, key = { "e|" + it.url }) { v ->
+            val item = v.toItem()
+            PremiereRow(item, v.uploadedAt, v.url in reminders) { on ->
+                if (!on) com.tubo.android.data.PremiereReminders.remove(context, v.url)
+                else if (Build.VERSION.SDK_INT >= 33 && !com.tubo.android.data.PremiereReminders.canNotify(context)) {
+                    pending = item to v.uploadedAt
+                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else enableReminder(context, item, v.uploadedAt, warnIfBlocked = false)
+            }
+        }
+        items(orphans, key = { "o|" + it.url }) { r ->
+            val item = VideoItem(r.url, r.title, r.thumbnail, r.channel, null, 0, -1, null, false, false, titleIsOriginal = true, isUpcoming = true, premiereAt = r.at)
+            PremiereRow(item, r.at, true) { on -> if (!on) com.tubo.android.data.PremiereReminders.remove(context, r.url) }
+        }
+        item { Text(
+            "O aviso chega quando o vídeo for ao ar. Se a estreia atrasar, o app confere de novo a cada 15 minutos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp),
+        ) }
+    }
+}
+
+private fun enableReminder(context: android.content.Context, item: VideoItem, at: Long, warnIfBlocked: Boolean) {
+    val ok = com.tubo.android.data.PremiereReminders.add(context, item, at)
+    val msg = when {
+        !ok -> "não foi possível agendar o aviso"
+        warnIfBlocked || !com.tubo.android.data.PremiereReminders.canNotify(context) ->
+            "aviso agendado, mas as notificações do Tubo estão desligadas nos ajustes do Android"
+        else -> "você será avisado quando estrear"
+    }
+    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+}
+
+@Composable
+private fun PremiereRow(item: VideoItem, at: Long, reminded: Boolean, onToggle: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            VideoRow(item, onClick = {
+                android.widget.Toast.makeText(context, com.tubo.android.ui.Format.premiere(at), android.widget.Toast.LENGTH_SHORT).show()
+            })
+        }
+        IconButton(onClick = { onToggle(!reminded) }, modifier = Modifier.padding(end = 8.dp)) {
+            Icon(
+                if (reminded) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                contentDescription = if (reminded) "aviso ligado" else "me avise",
+                tint = if (reminded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 private fun PlaylistEntry.toItem() = VideoItem(
     url = url, title = title, thumbnail = thumbnail, channelName = channelName, channelUrl = null,

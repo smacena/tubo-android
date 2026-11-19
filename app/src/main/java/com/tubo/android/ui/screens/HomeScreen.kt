@@ -154,8 +154,8 @@ fun HomeScreen(
     onOpenLink: (String) -> Boolean,
 ) {
     val discoverOn by com.tubo.android.data.Settings.discoverEnabled.collectAsState()
-    val pages = if (discoverOn) listOf("novidades", "descobrir", "inscrições", "biblioteca", "busca")
-    else listOf("novidades", "inscrições", "biblioteca", "busca")
+    val pages = if (discoverOn) listOf("novidades", "estreias", "descobrir", "inscrições", "biblioteca", "busca")
+    else listOf("novidades", "estreias", "inscrições", "biblioteca", "busca")
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
 
@@ -182,6 +182,7 @@ fun HomeScreen(
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             when (pages[page]) {
                 "novidades" -> FeedPage(onOpenItem)
+                "estreias" -> PremieresPage()
                 "descobrir" -> DiscoverPage(onOpenItem)
                 "inscrições" -> SubscriptionsPage(onOpenItem)
                 "biblioteca" -> LibraryPage(onOpen)

@@ -148,7 +148,7 @@ object YouTubeRepository {
     // ---------- Feed ----------
 
     /** Um vídeo do feed com a data de publicação (em ms), quando conhecida. */
-    class FeedEntry(val item: VideoItem, val uploadedAt: Long?)
+    class FeedEntry(val item: VideoItem, val uploadedAt: Long?, val upcoming: Boolean = false)
 
     /**
      * Vídeos mais recentes da aba "Vídeos" de um canal (sem Shorts nem lives),
@@ -158,12 +158,42 @@ object YouTubeRepository {
         val id = YoutubeChannelLinkHandlerFactory.getInstance().getId(channelUrl)
         val tab = YoutubeChannelTabLinkHandlerFactory.getInstance()
             .fromQuery(id, listOf(ChannelTabs.VIDEOS), "")
+        // A biblioteca pede a lista em inglês e o YouTube traduz os títulos; o RSS do canal
+        // traz os títulos originais (e não depende de idioma)
+        val originals = runCatching { rssTitles(id.substringAfterLast('/')) }.getOrDefault(emptyMap())
+        val now = System.currentTimeMillis()
         ChannelTabInfo.getInfo(yt, tab).relatedItems
             .filterIsInstance<StreamInfoItem>()
             .mapNotNull { stream ->
-                val item = toListItem(stream) as? VideoItem ?: return@mapNotNull null
-                FeedEntry(item, stream.uploadDate?.instant?.toEpochMilli())
+                val base = toListItem(stream) as? VideoItem ?: return@mapNotNull null
+                val date = stream.uploadDate?.instant?.toEpochMilli()
+                val upcoming = stream.contentAvailability == org.schabi.newpipe.extractor.stream.ContentAvailability.UPCOMING ||
+                    (date != null && date > now + 5 * 60_000)
+                val original = DeArrow.videoId(base.url)?.let { originals[it] }
+                FeedEntry(
+                    base.copy(title = original ?: base.title, titleIsOriginal = original != null),
+                    date,
+                    upcoming,
+                )
             }
+    }
+
+    /** Títulos originais dos últimos vídeos de um canal (RSS público): id do vídeo → título. */
+    private fun rssTitles(channelId: String): Map<String, String> {
+        if (!channelId.startsWith("UC")) return emptyMap()
+        val req = okhttp3.Request.Builder()
+            .url("https://www.youtube.com/feeds/videos.xml?channel_id=$channelId")
+            .header("User-Agent", com.tubo.android.net.Http.USER_AGENT)
+            .build()
+        val xml = com.tubo.android.net.Http.client.newCall(req).execute().use { if (it.isSuccessful) it.body.string() else return emptyMap() }
+        val out = HashMap<String, String>()
+        Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAll(xml).forEach { m ->
+            val e = m.groupValues[1]
+            val id = Regex("<yt:videoId>([^<]+)<").find(e)?.groupValues?.get(1) ?: return@forEach
+            val title = Regex("<title>([^<]*)</title>").find(e)?.groupValues?.get(1) ?: return@forEach
+            out[id] = android.text.Html.fromHtml(title, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+        }
+        return out
     }
 
     // ---------- Playlist ----------
@@ -201,6 +231,9 @@ object YouTubeRepository {
                 item.streamType == StreamType.AUDIO_LIVE_STREAM,
             isShort = item.isShortFormContent || item.url.contains("/shorts/"),
             channelAvatar = item.uploaderAvatars.best(small = true),
+            isUpcoming = item.contentAvailability == org.schabi.newpipe.extractor.stream.ContentAvailability.UPCOMING,
+            premiereAt = if (item.contentAvailability == org.schabi.newpipe.extractor.stream.ContentAvailability.UPCOMING)
+                item.uploadDate?.instant?.toEpochMilli() ?: 0 else 0,
         )
         is ChannelInfoItem -> ChannelItem(
             url = item.url,

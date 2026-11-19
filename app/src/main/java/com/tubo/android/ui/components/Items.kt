@@ -61,8 +61,9 @@ fun ListItemRow(item: ListItem, onClick: (ListItem) -> Unit) {
 fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val menu = LocalVideoMenu.current
     val branding = rememberBranding(item.url)
-    // Título da comunidade só se estiver no idioma do original
-    val title = branding?.title?.takeIf { DeArrow.sameLanguage(item.title, it) } ?: item.title
+    // Título original (o YouTube traduz títulos nas listas); depois o da comunidade, se for do mesmo idioma
+    val original = rememberOriginalTitle(item)
+    val title = branding?.title?.takeIf { DeArrow.sameLanguage(original, it) } ?: original
     val thumbnail = branding?.thumbnail ?: item.thumbnail
     Row(
         Modifier
@@ -88,6 +89,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
                 )
             }
             val badge = when {
+                item.isUpcoming -> "ESTREIA"
                 item.isLive -> "AO VIVO"
                 item.isShort -> "SHORTS"
                 else -> Format.duration(item.durationSeconds)
@@ -100,7 +102,13 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(bottom = 3.dp)
-                        .background(if (item.isLive) Color(0xFFE51400) else Color(0xCC000000))
+                        .background(
+                            when {
+                                item.isUpcoming -> MaterialTheme.colorScheme.primary
+                                item.isLive -> Color(0xFFE51400)
+                                else -> Color(0xCC000000)
+                            },
+                        )
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 )
             }
@@ -122,7 +130,8 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                Format.joinDot(Format.views(item.viewCount), item.uploadedText),
+                if (item.isUpcoming && item.premiereAt > 0) Format.premiere(item.premiereAt)
+                else Format.joinDot(Format.views(item.viewCount), item.uploadedText),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -130,6 +139,16 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
         }
         trailing?.invoke()
     }
+}
+
+/** Título original do vídeo (busca no oEmbed se a lista veio traduzida). */
+@Composable
+fun rememberOriginalTitle(item: VideoItem): String {
+    if (item.titleIsOriginal || item.isUpcoming) return item.title
+    val fetched by produceState(com.tubo.android.data.OriginalTitles.cached(item.url), item.url) {
+        if (value == null) value = com.tubo.android.data.OriginalTitles.get(item.url)
+    }
+    return fetched ?: item.title
 }
 
 /** Título/miniatura do DeArrow para um vídeo (null enquanto carrega ou se desligado). */
