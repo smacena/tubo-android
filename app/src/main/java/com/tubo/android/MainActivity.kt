@@ -132,6 +132,24 @@ class MainActivity : ComponentActivity(), ActivityActions {
         }
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.tubo.android.cast.CastController.state.value != null) {
+            val dir = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> 1
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+                else -> 0
+            }
+            if (dir != 0) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                    com.tubo.android.cast.CastController.adjustVolume(dir)
+                    android.widget.Toast.makeText(this, "volume da TV: ${com.tubo.android.cast.CastController.volume.value}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)

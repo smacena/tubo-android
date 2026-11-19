@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tv
@@ -107,8 +109,14 @@ fun CastBar(onStop: (Long) -> Unit, modifier: Modifier = Modifier) {
                     maxLines = 2,
                 )
             }
+            IconButton(onClick = { CastController.seekBy(-30_000) }) {
+                Icon(Icons.Filled.Replay30, "voltar 30 segundos", tint = MaterialTheme.colorScheme.onPrimary)
+            }
             IconButton(onClick = CastController::togglePlay) {
                 Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (s.playing) "pausar" else "tocar", tint = MaterialTheme.colorScheme.onPrimary)
+            }
+            IconButton(onClick = { CastController.seekBy(30_000) }) {
+                Icon(Icons.Filled.Forward30, "avançar 30 segundos", tint = MaterialTheme.colorScheme.onPrimary)
             }
             IconButton(onClick = { onStop(CastController.stop(context)) }) {
                 Icon(Icons.Filled.Close, "parar transmissão", tint = MaterialTheme.colorScheme.onPrimary)

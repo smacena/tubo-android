@@ -184,6 +184,7 @@ object CastController {
         castDetails = details
         client.registerCallback(castCallback)
         startPolling()
+        refreshVolume()
         return true
     }
 
@@ -259,6 +260,7 @@ object CastController {
             DlnaClient.seek(target.device, positionMs)
         }
         startPolling()
+        refreshVolume()
         return true
     }
 
@@ -302,6 +304,50 @@ object CastController {
                 null -> {}
             }
         }
+    }
+
+    // ---------- Volume da TV ----------
+
+    private val _volume = MutableStateFlow(50)
+    /** Volume da TV, de 0 a 100. */
+    val volume: StateFlow<Int> = _volume.asStateFlow()
+
+    /** Lê o volume atual da TV (para os botões começarem do valor certo). */
+    fun refreshVolume() {
+        scope.launch {
+            when (val t = active) {
+                is Target.Cast -> castContext?.sessionManager?.currentCastSession?.let { _volume.value = (it.volume * 100).toInt() }
+                is Target.Dlna -> DlnaClient.getVolume(t.device)?.let { _volume.value = it }
+                null -> {}
+            }
+        }
+    }
+
+    /** Botões de volume do celular: +1 sobe, -1 desce (5 em 5). */
+    fun adjustVolume(direction: Int) {
+        if (direction == 0) return
+        setVolume(_volume.value + direction * 5)
+    }
+
+    fun setVolume(value: Int) {
+        val v = value.coerceIn(0, 100)
+        _volume.value = v
+        scope.launch {
+            when (val t = active) {
+                is Target.Cast -> runCatching { castContext?.sessionManager?.currentCastSession?.volume = v / 100.0 }
+                is Target.Dlna -> DlnaClient.setVolume(t.device, v)
+                null -> {}
+            }
+        }
+    }
+
+    /** Avança (+) ou volta (−) alguns segundos na TV. */
+    fun seekBy(deltaMs: Long) {
+        val s = _state.value ?: return
+        val max = s.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val target = (s.positionMs + deltaMs).coerceIn(0, max)
+        _state.value = s.copy(positionMs = target)
+        seekTo(target)
     }
 
     /** Para a transmissão; devolve a última posição (para continuar no celular). */

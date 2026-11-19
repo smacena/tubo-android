@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.tubo.android.MainActivity
+import kotlinx.coroutines.launch
 
 /**
  * Mantém o app vivo enquanto transmite para a TV (o celular é a ponte do vídeo):
@@ -37,6 +38,38 @@ class CastService : Service() {
     }
 
     private var wifiLock: WifiManager.WifiLock? = null
+    private var volumeSession: android.media.session.MediaSession? = null
+    private var volumeJob: kotlinx.coroutines.Job? = null
+    private val serviceScope = kotlinx.coroutines.MainScope()
+
+    /**
+     * Sessão de mídia "remota": o Android manda os botões de volume do celular para cá
+     * (também com a tela apagada ou o app em segundo plano), e o volume vai para a TV.
+     */
+    private fun startVolumeSession() {
+        if (volumeSession != null) return
+        val provider = object : android.media.VolumeProvider(VOLUME_CONTROL_ABSOLUTE, 100, CastController.volume.value) {
+            override fun onAdjustVolume(direction: Int) {
+                CastController.adjustVolume(direction)
+                currentVolume = CastController.volume.value
+            }
+            override fun onSetVolumeTo(volume: Int) {
+                CastController.setVolume(volume)
+                currentVolume = CastController.volume.value
+            }
+        }
+        volumeSession = android.media.session.MediaSession(this, "tubo-transmissao").apply {
+            setPlaybackToRemote(provider)
+            setPlaybackState(
+                android.media.session.PlaybackState.Builder()
+                    .setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f)
+                    .build(),
+            )
+            isActive = true
+        }
+        // Mantém o número da barra de volume igual ao da TV
+        volumeJob = serviceScope.launch { CastController.volume.collect { provider.currentVolume = it } }
+    }
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -53,6 +86,7 @@ class CastService : Service() {
         } else {
             startForeground(ID, n)
         }
+        startVolumeSession()
         if (wifiLock == null) {
             wifiLock = getSystemService(WifiManager::class.java)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "tubo-cast").apply { setReferenceCounted(false); acquire() }
@@ -81,6 +115,9 @@ class CastService : Service() {
     }
 
     override fun onDestroy() {
+        volumeJob?.cancel()
+        runCatching { volumeSession?.release() }
+        volumeSession = null
         runCatching { wifiLock?.release() }
         runCatching { wakeLock?.release() }
         super.onDestroy()

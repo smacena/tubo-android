@@ -23,7 +23,7 @@ object DlnaClient {
     private const val TAG = "DlnaClient"
     private const val AVT = "urn:schemas-upnp-org:service:AVTransport:1"
 
-    data class Device(val name: String, val controlUrl: String, val location: String)
+    data class Device(val name: String, val controlUrl: String, val location: String, val renderingUrl: String? = null)
 
     private val http = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build()
 
@@ -69,25 +69,31 @@ object DlnaClient {
         val name = doc.getElementsByTagNameNS("*", "friendlyName").item(0)?.textContent?.trim() ?: "TV"
         val base = doc.getElementsByTagNameNS("*", "URLBase").item(0)?.textContent?.trim()?.takeIf { it.isNotEmpty() } ?: location
         val services = doc.getElementsByTagNameNS("*", "service")
+        var transport: String? = null
+        var rendering: String? = null
         for (i in 0 until services.length) {
             val s = services.item(i) as Element
             val type = s.getElementsByTagNameNS("*", "serviceType").item(0)?.textContent ?: continue
-            if (!type.contains("AVTransport")) continue
             val control = s.getElementsByTagNameNS("*", "controlURL").item(0)?.textContent?.trim() ?: continue
-            return Device(name, URL(URL(base), control).toString(), location)
+            val url = URL(URL(base), control).toString()
+            if (type.contains("AVTransport")) transport = url
+            // Volume da TV fica em outro serviço
+            if (type.contains("RenderingControl")) rendering = url
         }
-        return null
+        return transport?.let { Device(name, it, location, rendering) }
     }
 
     // ---------- Controle (SOAP) ----------
 
-    private fun soap(device: Device, action: String, args: String): String? = runCatching {
+    private const val RCS = "urn:schemas-upnp-org:service:RenderingControl:1"
+
+    private fun soap(device: Device, action: String, args: String, service: String = AVT, url: String = device.controlUrl): String? = runCatching {
         val body = """<?xml version="1.0" encoding="utf-8"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-<s:Body><u:$action xmlns:u="$AVT"><InstanceID>0</InstanceID>$args</u:$action></s:Body></s:Envelope>"""
-        val req = Request.Builder().url(device.controlUrl)
+<s:Body><u:$action xmlns:u="$service"><InstanceID>0</InstanceID>$args</u:$action></s:Body></s:Envelope>"""
+        val req = Request.Builder().url(url)
             .post(body.toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
-            .header("SOAPACTION", "\"$AVT#$action\"")
+            .header("SOAPACTION", "\"$service#$action\"")
             .build()
         http.newCall(req).execute().use { r ->
             val text = r.body.string()
@@ -114,6 +120,18 @@ object DlnaClient {
     suspend fun seek(device: Device, positionMs: Long) = withContext(Dispatchers.IO) {
         val s = positionMs / 1000
         soap(device, "Seek", "<Unit>REL_TIME</Unit><Target>%d:%02d:%02d</Target>".format(s / 3600, s / 60 % 60, s % 60)) != null
+    }
+
+    /** Volume da TV (0 a 100), ou null se a TV não informar. */
+    suspend fun getVolume(device: Device): Int? = withContext(Dispatchers.IO) {
+        val url = device.renderingUrl ?: return@withContext null
+        val r = soap(device, "GetVolume", "<Channel>Master</Channel>", RCS, url) ?: return@withContext null
+        Regex("<CurrentVolume>(\\d+)<").find(r)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    suspend fun setVolume(device: Device, volume: Int) = withContext(Dispatchers.IO) {
+        val url = device.renderingUrl ?: return@withContext false
+        soap(device, "SetVolume", "<Channel>Master</Channel><DesiredVolume>${volume.coerceIn(0, 100)}</DesiredVolume>", RCS, url) != null
     }
 
     data class Status(val playing: Boolean, val stopped: Boolean, val positionMs: Long, val durationMs: Long)
