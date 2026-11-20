@@ -109,7 +109,7 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 /** "novidades": só vídeos dos canais inscritos, do mais novo para o mais antigo. */
 @Composable
 fun FeedPage(onOpenItem: (ListItem) -> Unit) {
-    val liveFeed by Library.feed.collectAsState(initial = null)
+    val liveFeed by Library.sharedFeed.collectAsState()
     val subs by Library.subscriptions.collectAsState(initial = null)
     val members by Library.groupMembers.collectAsState(initial = emptyMap())
     val refreshing by Library.refreshing.collectAsState()
@@ -731,7 +731,7 @@ private fun FeedVideo.toItem() = VideoItem(
 /** "estreias": vídeos agendados dos canais seguidos, com sino para ser avisado. */
 @Composable
 fun PremieresPage() {
-    val feed by Library.feed.collectAsState(initial = null)
+    val feed by Library.sharedFeed.collectAsState()
     val reminders by com.tubo.android.data.PremiereReminders.reminders.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var pending by remember { mutableStateOf<Pair<VideoItem, Long>?>(null) }

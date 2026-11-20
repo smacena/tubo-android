@@ -34,6 +34,10 @@ private val CHANGELOG = listOf(
         listOf("Melhorias de performance"),
     ),
     Release(
+        "0.1.39",
+        listOf("Melhorias de performance"),
+    ),
+    Release(
         "0.1.37",
         listOf(
             "Novidades mais leves: voltar à aba não busca tudo de novo antes de 30 minutos, e a lista só muda quando chega vídeo novo",

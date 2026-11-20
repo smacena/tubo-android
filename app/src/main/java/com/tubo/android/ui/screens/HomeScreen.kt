@@ -191,7 +191,8 @@ fun HomeScreen(
             selected = pager.currentPage,
             onSelect = { scope.launch { pager.animateScrollToPage(it) } },
         )
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+        // Todas as abas ficam montadas: arrastar não monta nenhuma no meio da animação
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = pages.size - 1) { page ->
             when (pages[page]) {
                 "novidades" -> FeedPage(onOpenItem)
                 "estreias" -> PremieresPage()

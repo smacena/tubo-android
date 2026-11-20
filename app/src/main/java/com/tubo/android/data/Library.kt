@@ -161,6 +161,11 @@ object Library {
 
     val feed: Flow<List<FeedVideo>> get() = db.feed().observeFeed()
 
+    /** O mesmo feed, lido uma vez só e repartido entre as abas novidades e estreias. */
+    val sharedFeed: StateFlow<List<FeedVideo>?> by lazy {
+        db.feed().observeFeed().stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
