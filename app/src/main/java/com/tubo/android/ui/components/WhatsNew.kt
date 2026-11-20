@@ -32,6 +32,14 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Novidades: a lista não muda enquanto atualiza; os vídeos novos entram de uma vez no fim",
+            "Efeito cascata removido",
+            "Nome \"tubo\" do topo sem negrito",
+        ),
+    ),
+    Release(
+        "0.1.37",
+        listOf(
             "Novidades mais leves: voltar à aba não busca tudo de novo antes de 30 minutos, e a lista só muda quando chega vídeo novo",
             "Filtro de data na busca de vídeos: hoje, esta semana, este mês ou este ano",
             "Ajustes: escolha o país e o idioma informados ao YouTube",

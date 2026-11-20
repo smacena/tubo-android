@@ -175,7 +175,7 @@ fun HomeScreen(
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "tubo",
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 28.sp),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
@@ -191,12 +191,7 @@ fun HomeScreen(
             selected = pager.currentPage,
             onSelect = { scope.launch { pager.animateScrollToPage(it) } },
         )
-        val cascades = androidx.compose.runtime.remember(pages) { pages.map { com.tubo.android.ui.components.CascadeState(visible = false) } }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-            val cascade = cascades[page]
-            val showing = pager.currentPage == page || pager.targetPage == page
-            androidx.compose.runtime.SideEffect { cascade.visible = showing }
-            androidx.compose.runtime.CompositionLocalProvider(com.tubo.android.ui.components.LocalCascade provides cascade) {
             when (pages[page]) {
                 "novidades" -> FeedPage(onOpenItem)
                 "estreias" -> PremieresPage()
@@ -204,7 +199,6 @@ fun HomeScreen(
                 "inscrições" -> SubscriptionsPage(onOpenItem)
                 "biblioteca" -> LibraryPage(onOpen)
                 else -> SearchPage(onOpenItem, onOpenLink)
-            }
             }
         }
     }

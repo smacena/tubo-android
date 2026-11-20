@@ -70,7 +70,6 @@ import com.tubo.android.data.db.PlaylistEntry
 import com.tubo.android.ui.Screen
 import com.tubo.android.ui.components.EmptyMessage
 import com.tubo.android.ui.components.MetroProgress
-import com.tubo.android.ui.components.cascadeItem
 import androidx.compose.ui.graphics.graphicsLayer
 import com.tubo.android.ui.components.GroupAssignDialog
 import com.tubo.android.ui.components.ImportDialog
@@ -110,10 +109,16 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 /** "novidades": só vídeos dos canais inscritos, do mais novo para o mais antigo. */
 @Composable
 fun FeedPage(onOpenItem: (ListItem) -> Unit) {
-    val feed by Library.feed.collectAsState(initial = null)
+    val liveFeed by Library.feed.collectAsState(initial = null)
     val subs by Library.subscriptions.collectAsState(initial = null)
     val members by Library.groupMembers.collectAsState(initial = emptyMap())
     val refreshing by Library.refreshing.collectAsState()
+    // Durante a atualização a lista fica parada; os vídeos novos entram de uma vez no fim
+    // (a não ser que a lista esteja vazia, como na primeira vez)
+    var feed by remember { mutableStateOf(liveFeed) }
+    LaunchedEffect(liveFeed, refreshing) {
+        if (!refreshing || feed.isNullOrEmpty()) feed = liveFeed
+    }
     val manualRefresh by Library.manualRefresh.collectAsState()
     val progress by Library.refreshProgress.collectAsState()
     val errors by Library.lastRefreshErrors.collectAsState()
@@ -265,7 +270,6 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
                 items(channels, key = { it.url }) { sub ->
                     Row(
                         Modifier
-                            .cascadeItem(shown.indexOf(sub))
                             .fillMaxWidth()
                             .combinedClickable(
                                 onClick = { onOpenItem(ChannelItem(sub.url, sub.name, sub.avatar, -1, -1)) },
@@ -531,7 +535,7 @@ fun LocalPlaylistScreen(id: Long, onBack: () -> Unit, onOpenItem: (ListItem) -> 
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(items, key = { it.url }) { e ->
-                    Box(Modifier.cascadeItem(items.indexOf(e))) { VideoRow(
+                    Box { VideoRow(
                         e.toItem(),
                         onClick = { onOpenItem(e.toItem()) },
                         trailing = {
@@ -594,7 +598,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(history, key = { it.url }) { h ->
-                    Box(Modifier.cascadeItem(history.indexOf(h))) { VideoRow(
+                    Box { VideoRow(
                         h.toItem(),
                         onClick = { onOpenItem(h.toItem()) },
                         trailing = {
@@ -753,7 +757,7 @@ fun PremieresPage() {
     LazyColumn(Modifier.fillMaxSize()) {
         items(upcoming, key = { "e|" + it.url }) { v ->
             val item = v.toItem()
-            Box(Modifier.cascadeItem(upcoming.indexOf(v))) { PremiereRow(item, v.uploadedAt, v.url in reminders) { on ->
+            Box { PremiereRow(item, v.uploadedAt, v.url in reminders) { on ->
                 if (!on) com.tubo.android.data.PremiereReminders.remove(context, v.url)
                 else if (Build.VERSION.SDK_INT >= 33 && !com.tubo.android.data.PremiereReminders.canNotify(context)) {
                     pending = item to v.uploadedAt

@@ -276,7 +276,7 @@ fun PagedItemList(
     LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding) {
         header?.invoke(this)
         itemsIndexed(shown, key = { index, item -> "$index|${item.url}" }) { index, item ->
-            Box(Modifier.cascadeItem(index)) { ListItemRow(item, onClick) }
+            ListItemRow(item, onClick)
         }
         if (loadingMore) {
             item(key = "loading") {

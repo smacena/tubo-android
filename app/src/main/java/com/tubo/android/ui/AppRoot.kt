@@ -117,7 +117,6 @@ fun AppRoot(
                     LocalViewModelStoreOwner provides entry,
                     LocalVideoMenu provides { menuVideo = it },
                     LocalContextMenu provides { v, r -> contextMenu = v to r },
-                    com.tubo.android.ui.components.LocalCascade provides remember(entry.key) { com.tubo.android.ui.components.CascadeState() },
                 ) {
                     when (val screen = entry.screen) {
                         Screen.Home -> HomeScreen(

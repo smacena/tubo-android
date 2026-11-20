@@ -47,7 +47,6 @@ import com.tubo.android.data.YouTubeRepository
 import com.tubo.android.ui.components.EmptyMessage
 import com.tubo.android.ui.components.ListItemRow
 import com.tubo.android.ui.components.VideoRow
-import com.tubo.android.ui.components.cascadeItem
 import com.tubo.android.ui.components.friendlyMessage
 
 private val TRENDING = listOf(
@@ -146,7 +145,7 @@ fun DiscoverPage(onOpenItem: (ListItem) -> Unit) {
             if (recs.isNotEmpty()) {
                 item(key = "recs-title") { SectionTitle("para você") }
                 items(recs, key = { "r|" + it.video.url }) { r ->
-                    Column(Modifier.cascadeItem(recs.indexOf(r))) {
+                    Column {
                         VideoRow(r.video, onClick = { onOpenItem(r.video) })
                         if (r.reasons.isNotEmpty()) {
                             Text(

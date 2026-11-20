@@ -111,7 +111,6 @@ import com.tubo.android.ui.components.PivotHeaders
 import com.tubo.android.ui.components.SubscribeButton
 import com.tubo.android.ui.components.rememberBranding
 import com.tubo.android.ui.components.metroTilt
-import com.tubo.android.ui.components.cascadeItem
 import com.tubo.android.ui.components.VideoSurface
 import com.tubo.android.ui.components.friendlyMessage
 import kotlinx.coroutines.launch
@@ -565,7 +564,7 @@ private fun VideoDetailsList(
             } else if (tab == 0) {
                 val related = if (hideShorts) details.related.filterNot { it is VideoItem && it.isShort } else details.related
                 items(related, key = { "r|" + it.url }) { item ->
-                    Box(Modifier.cascadeItem(related.indexOf(item))) { ListItemRow(item, onOpenItem) }
+                    ListItemRow(item, onOpenItem)
                 }
             } else {
                 when {
