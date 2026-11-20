@@ -31,11 +31,7 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
-        listOf(
-            "Novidades: a lista não muda enquanto atualiza; os vídeos novos entram de uma vez no fim",
-            "Efeito cascata removido",
-            "Nome \"tubo\" do topo sem negrito",
-        ),
+        listOf("Melhorias de performance"),
     ),
     Release(
         "0.1.37",
