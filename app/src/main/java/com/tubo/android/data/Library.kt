@@ -168,12 +168,22 @@ object Library {
     private val _lastRefreshErrors = MutableStateFlow(0)
     val lastRefreshErrors: StateFlow<Int> = _lastRefreshErrors.asStateFlow()
 
-    /** Atualiza o feed se a última atualização foi há mais de 30 min. */
+    /** Quando foi a última atualização do feed (começo), para não repetir antes de 30 min. */
+    @Volatile private var lastFeedRefresh = 0L
+
+    /**
+     * Atualiza o feed se a última atualização foi há mais de 30 min. Conta a última
+     * tentativa, não cada canal: um canal que falhou (apagado, fora do ar) não faz o app
+     * buscar todos de novo a cada volta à aba.
+     */
     fun refreshFeedIfStale() {
         scope.launch {
-            val subs = db.subscriptions().all()
             val now = System.currentTimeMillis()
-            if (subs.any { now - it.lastRefreshed > AUTO_REFRESH_MS }) refreshFeed()
+            if (lastFeedRefresh == 0L) {
+                // App acabou de abrir: usa a última atualização gravada nas inscrições
+                lastFeedRefresh = db.subscriptions().all().maxOfOrNull { it.lastRefreshed } ?: 0L
+            }
+            if (now - lastFeedRefresh > AUTO_REFRESH_MS) refreshFeed()
         }
     }
 
@@ -190,21 +200,31 @@ object Library {
         if (manual) _manualRefresh.value = true
         if (_refreshing.value) return
         _refreshing.value = true
+        lastFeedRefresh = System.currentTimeMillis()
         try {
             val subs = db.subscriptions().all()
             val semaphore = Semaphore(6)
             val done = java.util.concurrent.atomic.AtomicInteger(0)
+            val refreshed = java.util.concurrent.ConcurrentLinkedQueue<String>()
             _refreshProgress.value = 0 to subs.size
             val errors = coroutineScope {
                 subs.map { sub ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            runCatching { refreshChannel(sub) }.isFailure
-                                .also { _refreshProgress.value = done.incrementAndGet() to subs.size }
+                            runCatching { refreshChannel(sub, markRefreshed = false) }
+                                .onSuccess { refreshed.add(sub.url) }
+                                .isFailure
+                                .also {
+                                    // Contador na tela de 10 em 10, para não redesenhar a cada canal
+                                    val n = done.incrementAndGet()
+                                    if (n % 10 == 0 || n == subs.size) _refreshProgress.value = n to subs.size
+                                }
                         }
                     }
                 }.awaitAll().count { it }
             }
+            // Marca todos de uma vez no fim (cada marcação avulsa redesenhava as listas)
+            refreshed.toList().chunked(500).forEach { db.subscriptions().markRefreshedAll(it, lastFeedRefresh) }
             _lastRefreshErrors.value = errors
             db.feed().deleteOlderThan(System.currentTimeMillis() - FEED_MAX_AGE_MS)
         } finally {
@@ -213,7 +233,7 @@ object Library {
         }
     }
 
-    private suspend fun refreshChannel(sub: Subscription) {
+    private suspend fun refreshChannel(sub: Subscription, markRefreshed: Boolean = true) {
         // Canais importados chegam sem foto: busca uma vez
         if (sub.avatar == null) {
             runCatching { YouTubeRepository.channelAvatar(sub.url) }.getOrNull()
@@ -221,8 +241,8 @@ object Library {
         }
         val videos = YouTubeRepository.channelLatestVideos(sub.url)
         val now = System.currentTimeMillis()
-        db.feed().upsert(
-            videos.mapIndexed { index, v ->
+        val existing = db.feed().getAll(videos.map { it.item.url }).associateBy { it.url }
+        val fresh = videos.mapIndexed { index, v ->
                 FeedVideo(
                     url = v.item.url,
                     channelUrl = sub.url,
@@ -238,9 +258,22 @@ object Library {
                     isLive = v.item.isLive,
                     isUpcoming = v.upcoming,
                 )
-            },
-        )
-        db.subscriptions().markRefreshed(sub.url, now)
+            }
+        // Só grava o que é novo ou mudou de verdade: canal sem vídeo novo não mexe na lista
+        // (gravar à toa fazia a tela de novidades se redesenhar a cada canal)
+        val changed = fresh.mapNotNull { f ->
+            val old = existing[f.url] ?: return@mapNotNull f
+            // Data aproximada ("há 2 dias") muda um pouco a cada leitura: fica a já gravada
+            val drift = kotlin.math.abs(f.uploadedAt - old.uploadedAt) < 3L * 24 * 60 * 60 * 1000
+            val video = if (!old.isUpcoming && !f.isUpcoming && drift) f.copy(uploadedAt = old.uploadedAt) else f
+            val same = old.title == video.title && old.thumbnail == video.thumbnail &&
+                old.durationSeconds == video.durationSeconds && old.uploadedAt == video.uploadedAt &&
+                old.isShort == video.isShort && old.isLive == video.isLive &&
+                old.isUpcoming == video.isUpcoming && old.channelName == video.channelName
+            if (same) null else video
+        }
+        if (changed.isNotEmpty()) db.feed().upsert(changed)
+        if (markRefreshed) db.subscriptions().markRefreshed(sub.url, now)
         // Estreia que mudou de horário: reagenda o aviso, se a pessoa pediu
         videos.filter { it.upcoming && it.uploadedAt != null }.forEach { v ->
             PremiereReminders.onPremiereTimeKnown(v.item.url, v.uploadedAt!!)

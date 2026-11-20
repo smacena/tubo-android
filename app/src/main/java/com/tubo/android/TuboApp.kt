@@ -10,8 +10,6 @@ import com.tubo.android.data.Settings
 import com.tubo.android.net.Http
 import com.tubo.android.net.NewPipeDownloader
 import org.schabi.newpipe.extractor.NewPipe
-import org.schabi.newpipe.extractor.localization.ContentCountry
-import org.schabi.newpipe.extractor.localization.Localization
 
 class TuboApp : Application(), SingletonImageLoader.Factory {
 
@@ -26,8 +24,8 @@ class TuboApp : Application(), SingletonImageLoader.Factory {
         com.tubo.android.data.Updater.schedule(this)
         NewPipe.init(
             NewPipeDownloader(Http.client),
-            Localization("pt", "BR"),
-            ContentCountry("BR"),
+            Settings.localization(),
+            Settings.country(),
         )
     }
 

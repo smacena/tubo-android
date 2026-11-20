@@ -79,6 +79,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val castQuality by Settings.castQuality.collectAsState()
     val queueAutoplay by Settings.queueAutoplay.collectAsState()
     val liveTiles by Settings.liveTiles.collectAsState()
+    val contentCountry by Settings.contentCountry.collectAsState()
+    val contentLanguage by Settings.contentLanguage.collectAsState()
     val roundBar by Settings.roundButtonBar.collectAsState()
     val discoverOn by Settings.discoverEnabled.collectAsState()
     val blockedCount = Settings.blockedChannels.collectAsState().value.size
@@ -200,6 +202,16 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
         }
 
+        Section("país e idioma")
+        SettingRow("país", Settings.countryName(contentCountry)) { dialog = "country" }
+        SettingRow("idioma do YouTube", Settings.languageName(contentLanguage)) { dialog = "language" }
+        Text(
+            "O que o Tubo informa ao YouTube nas buscas, em alta e na tradução dos títulos. O YouTube também leva em conta o país da sua internet (IP). Os textos do app continuam em português.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+
         Section("aparência")
         SwitchRow("tema escuro", null, dark, Settings::setDarkTheme)
         SwitchRow("blocos animados (Live Tiles)", "Os blocos da biblioteca viram mostrando o último vídeo", liveTiles, Settings::setLiveTiles)
@@ -270,6 +282,16 @@ fun SettingsScreen(onBack: () -> Unit) {
     if (dialog == "changelog") com.tubo.android.ui.components.ChangelogDialog(onDismiss = { dialog = null })
 
     when (dialog) {
+        "country" -> ChoiceDialog(
+            "país",
+            Settings.COUNTRY_OPTIONS.map { Settings.countryName(it) to it }.sortedBy { it.first },
+            contentCountry, { dialog = null },
+        ) { Settings.setContentCountry(it); dialog = null }
+        "language" -> ChoiceDialog(
+            "idioma do YouTube",
+            Settings.LANGUAGE_OPTIONS.map { it.second to it.first },
+            contentLanguage, { dialog = null },
+        ) { Settings.setContentLanguage(it); dialog = null }
         "castQuality" -> ChoiceDialog(
             "qualidade na TV",
             Settings.CAST_QUALITY_OPTIONS.map { (if (it >= 2160) "4K (2160p)" else "${it}p") to it },

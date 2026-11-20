@@ -5,6 +5,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,6 +80,14 @@ class SearchViewModel : ViewModel() {
         private set
     val suggestions = mutableStateListOf<String>()
     val tabs = SearchFilter.entries.associateWith { SearchTab() }
+    var date by mutableStateOf(com.tubo.android.data.SearchDate.ANY)
+        private set
+
+    fun changeDate(value: com.tubo.android.data.SearchDate) {
+        if (value == date) return
+        date = value
+        ensureLoaded(SearchFilter.VIDEOS, force = true)
+    }
 
     private var suggestionJob: Job? = null
 
@@ -115,9 +126,10 @@ class SearchViewModel : ViewModel() {
         tab.items.clear()
         tab.next = null
         viewModelScope.launch {
-            runCatching { YouTubeRepository.search(q, filter) }
+            val d = date
+            runCatching { YouTubeRepository.search(q, filter, d) }
                 .onSuccess { (handle, page) ->
-                    if (tab.query != q) return@onSuccess
+                    if (tab.query != q || (filter == SearchFilter.VIDEOS && date != d)) return@onSuccess
                     tab.handle = handle
                     tab.apply(page)
                 }
@@ -163,7 +175,7 @@ fun HomeScreen(
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "tubo",
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 19.sp),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 28.sp),
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
@@ -235,7 +247,7 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SearchFilter.entries.forEach { f ->
                 val selected = f == filter
                 Text(
@@ -246,6 +258,28 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                         .clickable { filter = f }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
+            }
+            if (filter == SearchFilter.VIDEOS) {
+                Spacer(Modifier.weight(1f))
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    Text(
+                        vm.date.label + " ▾",
+                        color = if (vm.date != com.tubo.android.data.SearchDate.ANY) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { open = true }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        com.tubo.android.data.SearchDate.entries.forEach { d ->
+                            DropdownMenuItem(
+                                text = { Text(d.label, color = if (d == vm.date) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+                                onClick = { open = false; vm.changeDate(d) },
+                            )
+                        }
+                    }
+                }
             }
         }
 

@@ -36,8 +36,14 @@ object YouTubeRepository {
 
     class SearchHandle internal constructor(internal val query: SearchQueryHandler)
 
-    suspend fun search(query: String, filter: SearchFilter): Pair<SearchHandle, ItemsPage<ListItem>> =
+    suspend fun search(query: String, filter: SearchFilter, date: SearchDate = SearchDate.ANY): Pair<SearchHandle, ItemsPage<ListItem>> =
         io {
+            // A biblioteca não tem filtro de data: o pedido ao YouTube é trocado no caminho
+            // (ver NewPipeDownloader). As páginas seguintes já vêm filtradas pelo próprio YouTube
+            com.tubo.android.net.NewPipeDownloader.searchParamOverride.set(
+                date.param?.takeIf { filter == SearchFilter.VIDEOS },
+            )
+            try {
             val contentFilter = when (filter) {
                 SearchFilter.VIDEOS -> YoutubeSearchQueryHandlerFactory.VIDEOS
                 SearchFilter.CHANNELS -> YoutubeSearchQueryHandlerFactory.CHANNELS
@@ -46,6 +52,9 @@ object YouTubeRepository {
             val handler = yt.searchQHFactory.fromQuery(query, listOf(contentFilter), "")
             val info = SearchInfo.getInfo(yt, handler)
             SearchHandle(handler) to ItemsPage(info.relatedItems.mapNotNull(::toListItem), info.nextPage)
+            } finally {
+                com.tubo.android.net.NewPipeDownloader.searchParamOverride.remove()
+            }
         }
 
     suspend fun searchMore(handle: SearchHandle, page: Page): ItemsPage<ListItem> = io {

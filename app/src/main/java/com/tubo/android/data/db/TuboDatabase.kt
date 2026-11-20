@@ -168,6 +168,9 @@ interface SubscriptionDao {
     @Query("UPDATE subscriptions SET lastRefreshed = :time WHERE url = :url")
     suspend fun markRefreshed(url: String, time: Long)
 
+    @Query("UPDATE subscriptions SET lastRefreshed = :time WHERE url IN (:urls)")
+    suspend fun markRefreshedAll(urls: List<String>, time: Long)
+
     @Query("UPDATE subscriptions SET mutedUntil = :until WHERE url = :url")
     suspend fun setMutedUntil(url: String, until: Long)
 
@@ -370,6 +373,9 @@ interface FeedDao {
 
     @Query("SELECT * FROM feed_videos WHERE url = :url")
     suspend fun get(url: String): FeedVideo?
+
+    @Query("SELECT * FROM feed_videos WHERE url IN (:urls)")
+    suspend fun getAll(urls: List<String>): List<FeedVideo>
 
     @Upsert
     suspend fun upsert(videos: List<FeedVideo>)

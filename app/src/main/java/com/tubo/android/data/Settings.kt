@@ -135,6 +135,60 @@ object Settings {
 
     fun setCastQuality(h: Int) { _castQuality.value = h; prefs.edit().putInt("cast_quality", h).apply() }
 
+    // ---------- País e idioma pedidos ao YouTube ----------
+
+    private val _contentCountry = MutableStateFlow("BR")
+    /** País informado ao YouTube (busca, em alta). O YouTube também considera o IP da conexão. */
+    val contentCountry: StateFlow<String> = _contentCountry.asStateFlow()
+
+    private val _contentLanguage = MutableStateFlow("pt-BR")
+    /** Idioma pedido ao YouTube (títulos traduzidos, datas, buscas). */
+    val contentLanguage: StateFlow<String> = _contentLanguage.asStateFlow()
+
+    val COUNTRY_OPTIONS = listOf(
+        "BR", "PT", "AO", "MZ", "US", "CA", "MX", "AR", "CL", "CO", "PE", "UY", "PY", "BO", "VE",
+        "GB", "IE", "ES", "FR", "DE", "AT", "CH", "IT", "NL", "BE", "LU", "PL", "SE", "NO", "DK", "FI",
+        "CZ", "HU", "RO", "GR", "UA", "TR", "RU", "JP", "KR", "IN", "AU", "NZ", "ZA",
+    )
+
+    val LANGUAGE_OPTIONS = listOf(
+        "pt-BR" to "português (Brasil)", "pt-PT" to "português (Portugal)",
+        "en-US" to "inglês (EUA)", "en-GB" to "inglês (Reino Unido)", "es" to "espanhol",
+        "fr" to "francês", "de" to "alemão", "it" to "italiano", "nl" to "holandês",
+        "pl" to "polonês", "sv" to "sueco", "ru" to "russo", "uk" to "ucraniano", "tr" to "turco",
+        "ja" to "japonês", "ko" to "coreano",
+    )
+
+    fun countryName(code: String): String =
+        java.util.Locale("", code).getDisplayCountry(java.util.Locale("pt", "BR")).ifBlank { code }
+
+    fun languageName(code: String): String = LANGUAGE_OPTIONS.firstOrNull { it.first == code }?.second ?: code
+
+    fun setContentCountry(code: String) {
+        _contentCountry.value = code
+        prefs.edit().putString("content_country", code).apply()
+        applyLocalization()
+    }
+
+    fun setContentLanguage(code: String) {
+        _contentLanguage.value = code
+        prefs.edit().putString("content_language", code).apply()
+        applyLocalization()
+    }
+
+    fun localization(): org.schabi.newpipe.extractor.localization.Localization {
+        val parts = _contentLanguage.value.split('-')
+        return if (parts.size > 1) org.schabi.newpipe.extractor.localization.Localization(parts[0], parts[1])
+        else org.schabi.newpipe.extractor.localization.Localization(parts[0])
+    }
+
+    fun country() = org.schabi.newpipe.extractor.localization.ContentCountry(_contentCountry.value)
+
+    /** Passa a valer na hora, na próxima busca ou lista aberta. */
+    private fun applyLocalization() {
+        runCatching { org.schabi.newpipe.extractor.NewPipe.setupLocalization(localization(), country()) }
+    }
+
     private val _liveTiles = MutableStateFlow(true)
     /** Blocos da biblioteca "viram" mostrando a miniatura do último vídeo. */
     val liveTiles: StateFlow<Boolean> = _liveTiles.asStateFlow()
@@ -171,6 +225,8 @@ object Settings {
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
         _castQuality.value = prefs.getInt("cast_quality", 2160)
         _liveTiles.value = prefs.getBoolean("live_tiles", true)
+        _contentCountry.value = prefs.getString("content_country", "BR") ?: "BR"
+        _contentLanguage.value = prefs.getString("content_language", "pt-BR") ?: "pt-BR"
         _roundButtonBar.value = prefs.getBoolean("round_button_bar", false)
         _queueAutoplay.value = prefs.getBoolean("queue_autoplay", true)
         _discoverEnabled.value = prefs.getBoolean("discover", true)

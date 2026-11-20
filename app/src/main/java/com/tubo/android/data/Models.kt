@@ -108,6 +108,15 @@ fun VideoDetails.toVideoItem() = VideoItem(
     isLive = isLive, isShort = false,
 )
 
+/** Filtro de data da busca de vídeos (o mesmo do app do YouTube). */
+enum class SearchDate(val label: String, internal val param: String?) {
+    ANY("qualquer data", null),
+    TODAY("hoje", "EgQIAhAB8AEB"),
+    WEEK("esta semana", "EgQIAxAB8AEB"),
+    MONTH("este mês", "EgQIBBAB8AEB"),
+    YEAR("este ano", "EgQIBRAB8AEB"),
+}
+
 enum class SearchFilter(val label: String) {
     VIDEOS("vídeos"),
     CHANNELS("canais"),
