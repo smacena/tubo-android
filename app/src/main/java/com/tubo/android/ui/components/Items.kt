@@ -271,7 +271,7 @@ fun PagedItemList(
         if (loadingMore) {
             item(key = "loading") {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
+                    MetroProgress()
                 }
             }
         }

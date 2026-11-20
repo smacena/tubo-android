@@ -60,7 +60,11 @@ object YouTubeRepository {
     // ---------- Vídeo ----------
 
     suspend fun video(url: String): VideoDetails = io {
-        val info = StreamInfo.getInfo(yt, url)
+        // Abre o extractor à mão para aproveitar a descrição original (ver originalDescription)
+        val extractor = yt.getStreamExtractor(url)
+        extractor.fetchPage()
+        val info = StreamInfo.getInfo(extractor)
+        val original = originalDescription(extractor)
         VideoDetails(
             url = info.url,
             title = info.name,
@@ -72,7 +76,7 @@ object YouTubeRepository {
             likeCount = info.likeCount,
             uploadedText = info.uploadDate?.instant?.toEpochMilli()?.let { com.tubo.android.ui.Format.dateTime(it) }
                 ?: com.tubo.android.ui.Format.isoToBrazilian(info.textualUploadDate),
-            description = info.description.toHtml(),
+            description = original?.let { plainToHtml(it, info.url) } ?: info.description.toHtml(),
             thumbnail = info.thumbnails.best(),
             durationSeconds = info.duration,
             isLive = info.streamType == StreamType.LIVE_STREAM ||
@@ -275,6 +279,33 @@ object YouTubeRepository {
         } else {
             (sorted.lastOrNull { it.height in 1..720 } ?: sorted.last()).url
         }
+    }
+
+    /**
+     * Descrição no idioma original. A biblioteca pede a página em inglês e o YouTube traduz
+     * a descrição; a resposta do player (guardada num campo interno da biblioteca) traz o
+     * texto original. Se o campo não existir numa versão futura, devolve null.
+     */
+    private fun originalDescription(extractor: org.schabi.newpipe.extractor.stream.StreamExtractor): String? = runCatching {
+        val field = extractor.javaClass.getDeclaredField("playerResponse").apply { isAccessible = true }
+        // O objeto JSON da biblioteca é um Map por baixo
+        val player = field.get(extractor) as? Map<*, *> ?: return null
+        ((player["videoDetails"] as? Map<*, *>)?.get("shortDescription") as? String)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /** Texto puro → HTML com links clicáveis e tempos ("12:40") que pulam no vídeo. */
+    private fun plainToHtml(text: String, videoUrl: String): String {
+        val escaped = android.text.TextUtils.htmlEncode(text)
+        val withLinks = Regex("""https?://[^\s<]+""").replace(escaped) { m ->
+            val u = m.value.trimEnd('.', ',', ')')
+            "<a href=\"$u\">$u</a>" + m.value.removePrefix(u)
+        }
+        val withTimes = Regex("""(?<![\d:/])(\d{1,2}:)?\d{1,2}:\d{2}(?![\d:])""").replace(withLinks) { m ->
+            val parts = m.value.split(':').map { it.toInt() }
+            val seconds = parts.fold(0) { acc, n -> acc * 60 + n }
+            "<a href=\"$videoUrl&t=${seconds}s\">${m.value}</a>"
+        }
+        return withTimes.replace("\n", "<br>")
     }
 
     /** Converte qualquer tipo de descrição para HTML, que a interface sabe mostrar. */

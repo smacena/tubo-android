@@ -245,7 +245,7 @@ fun ImportDialog(onDismiss: () -> Unit) {
         text = {
             Column {
                 when {
-                    busy -> CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    busy -> MetroProgress()
                     message != null -> Text(message!!)
                     pasting -> OutlinedTextField(
                         pasted, { pasted = it },

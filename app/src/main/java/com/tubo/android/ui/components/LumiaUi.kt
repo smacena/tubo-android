@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +47,7 @@ fun LumiaPickerDialog(title: String, onDismiss: () -> Unit, onChosen: (LumiaBrid
             Column {
                 when {
                     searching -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
+                        MetroProgress(Modifier.width(48.dp))
                         Text("procurando o Lumia no Wi-Fi…")
                     }
                     found.isEmpty() -> Text("Lumia não encontrado. Abra o Tubo no Lumia e confira se os dois estão no mesmo Wi-Fi.")

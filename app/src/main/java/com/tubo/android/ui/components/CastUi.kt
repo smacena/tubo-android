@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -60,7 +61,7 @@ fun CastDialog(onDismiss: () -> Unit, onSelect: (CastController.Target) -> Unit)
             Column {
                 if (devices.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (scanning) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
+                        if (scanning) MetroProgress(Modifier.width(48.dp))
                         Text(
                             if (scanning) "procurando TVs no Wi-Fi…" else "nenhuma TV encontrada. A TV e o celular precisam estar no mesmo Wi-Fi.",
                             style = MaterialTheme.typography.bodyMedium,

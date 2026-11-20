@@ -567,7 +567,7 @@ private fun VideoDetailsList(
             if (vm.commentsLoading) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
+                        com.tubo.android.ui.components.MetroProgress()
                     }
                 }
             }

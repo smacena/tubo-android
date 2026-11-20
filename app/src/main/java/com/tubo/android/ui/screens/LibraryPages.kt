@@ -67,6 +67,8 @@ import com.tubo.android.data.db.LocalPlaylist
 import com.tubo.android.data.db.PlaylistEntry
 import com.tubo.android.ui.Screen
 import com.tubo.android.ui.components.EmptyMessage
+import com.tubo.android.ui.components.MetroProgress
+import androidx.compose.ui.graphics.graphicsLayer
 import com.tubo.android.ui.components.GroupAssignDialog
 import com.tubo.android.ui.components.ImportDialog
 import com.tubo.android.ui.components.MetroTitle
@@ -146,10 +148,21 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
+        val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
         PullToRefreshBox(
             isRefreshing = manualRefresh,
             onRefresh = { scope.launch { Library.refreshFeed(manual = true) } },
+            state = pullState,
             modifier = Modifier.fillMaxSize(),
+            indicator = {
+                // Pontinhos no estilo Metro no topo, no lugar da bolinha
+                if (manualRefresh || pullState.distanceFraction > 0f) {
+                    MetroProgress(
+                        Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 4.dp)
+                            .graphicsLayer { alpha = if (manualRefresh) 1f else pullState.distanceFraction.coerceIn(0f, 1f) },
+                    )
+                }
+            },
         ) {
             when {
                 subs == null || feed == null -> Box(Modifier.fillMaxSize())

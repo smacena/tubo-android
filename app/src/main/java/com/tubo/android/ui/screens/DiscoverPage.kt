@@ -76,7 +76,21 @@ fun DiscoverPage(onOpenItem: (ListItem) -> Unit) {
         }
     }
 
-    PullToRefreshBox(isRefreshing = state.loading && state.items.isNotEmpty(), onRefresh = Discover::refresh, modifier = Modifier.fillMaxSize()) {
+    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    val refreshing = state.loading && state.items.isNotEmpty()
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = Discover::refresh,
+        state = pullState,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {
+            if (refreshing || pullState.distanceFraction > 0f) {
+                com.tubo.android.ui.components.MetroProgress(
+                    Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        },
+    ) {
         LazyColumn(Modifier.fillMaxSize()) {
             item(key = "intro") {
                 Text(
@@ -91,7 +105,7 @@ fun DiscoverPage(onOpenItem: (ListItem) -> Unit) {
             if (state.loading && state.items.isEmpty()) {
                 item(key = "loading") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        com.tubo.android.ui.components.MetroProgress()
                     }
                 }
             } else if (state.noSeeds) {
@@ -168,7 +182,7 @@ fun DiscoverPage(onOpenItem: (ListItem) -> Unit) {
                 }
                 list == null -> item(key = "t-loading") {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.primary)
+                        com.tubo.android.ui.components.MetroProgress()
                     }
                 }
                 else -> items(

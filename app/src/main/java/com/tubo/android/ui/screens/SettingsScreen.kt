@@ -238,6 +238,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         ) { dialog = "token" }
 
         Section("sobre")
+        SettingRow("novidades das versões", "o que mudou em cada atualização") { dialog = "changelog" }
         Text(
             "Tubo ${BuildConfig.VERSION_NAME}\nSem anúncios, sem conta, sem rastreamento. Usa o NewPipeExtractor (GPLv3).",
             style = MaterialTheme.typography.bodyMedium,
@@ -258,6 +259,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     if (dialog == "actions") ActionOrderDialog(onDismiss = { dialog = null })
+    if (dialog == "changelog") com.tubo.android.ui.components.ChangelogDialog(onDismiss = { dialog = null })
 
     when (dialog) {
         "castQuality" -> ChoiceDialog(
