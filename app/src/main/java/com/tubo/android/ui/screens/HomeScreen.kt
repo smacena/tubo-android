@@ -179,7 +179,12 @@ fun HomeScreen(
             selected = pager.currentPage,
             onSelect = { scope.launch { pager.animateScrollToPage(it) } },
         )
+        val cascades = androidx.compose.runtime.remember(pages) { pages.map { com.tubo.android.ui.components.CascadeState(visible = false) } }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+            val cascade = cascades[page]
+            val showing = pager.currentPage == page || pager.targetPage == page
+            androidx.compose.runtime.SideEffect { cascade.visible = showing }
+            androidx.compose.runtime.CompositionLocalProvider(com.tubo.android.ui.components.LocalCascade provides cascade) {
             when (pages[page]) {
                 "novidades" -> FeedPage(onOpenItem)
                 "estreias" -> PremieresPage()
@@ -187,6 +192,7 @@ fun HomeScreen(
                 "inscrições" -> SubscriptionsPage(onOpenItem)
                 "biblioteca" -> LibraryPage(onOpen)
                 else -> SearchPage(onOpenItem, onOpenLink)
+            }
             }
         }
     }

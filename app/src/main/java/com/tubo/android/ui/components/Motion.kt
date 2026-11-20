@@ -95,22 +95,38 @@ fun Modifier.metroTilt(maxDegrees: Float = 8f): Modifier {
 }
 
 /**
- * Cascata do Windows Phone: ao abrir uma tela, os itens da lista entram deslizando da
- * direita, um logo depois do outro. Só nos primeiros instantes da tela; itens que
- * aparecem depois (rolando) surgem direto.
+ * Cascata do Windows Phone: quando os itens de uma lista aparecem pela primeira vez na tela,
+ * entram deslizando da direita, um logo depois do outro. Itens que aparecem depois
+ * (rolando) surgem direto. Em abas (Pivot), cada aba tem a sua e só começa quando
+ * a aba está sendo mostrada.
  */
-class CascadeState(val openedAt: Long = System.currentTimeMillis())
+class CascadeState(visible: Boolean = true) {
+    var visible by mutableStateOf(visible)
+    internal var startedAt = 0L
+    internal fun startIfNeeded(): Long {
+        if (startedAt == 0L) startedAt = android.os.SystemClock.uptimeMillis()
+        return startedAt
+    }
+    internal fun finished() =
+        startedAt != 0L && android.os.SystemClock.uptimeMillis() - startedAt > CASCADE_WINDOW_MS
+}
+
+private const val CASCADE_WINDOW_MS = 450L
 
 val LocalCascade = androidx.compose.runtime.compositionLocalOf<CascadeState?> { null }
 
 @Composable
 fun Modifier.cascadeItem(index: Int): Modifier {
     val state = LocalCascade.current ?: return this
-    val animate = remember { System.currentTimeMillis() - state.openedAt < 450 && index < 10 }
-    if (!animate) return this
-    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(320, delayMillis = index * 40, easing = FastOutSlowInEasing))
+    if (index >= 10) return this
+    // Item que surge depois que a cascata acabou (rolando) aparece direto, sem custo extra
+    if (remember(state) { state.finished() }) return this
+    val progress = remember(state) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(state, state.visible) {
+        if (!state.visible || progress.value == 1f) return@LaunchedEffect
+        val start = state.startIfNeeded()
+        if (android.os.SystemClock.uptimeMillis() - start > CASCADE_WINDOW_MS) progress.snapTo(1f)
+        else progress.animateTo(1f, tween(320, delayMillis = index * 40, easing = FastOutSlowInEasing))
     }
     return graphicsLayer {
         translationX = (1f - progress.value) * 70f * density

@@ -64,7 +64,8 @@ fun ListItemRow(item: ListItem, onClick: (ListItem) -> Unit) {
 @Composable
 fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val menu = LocalContextMenu.current
-    var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    // Guarda a posição sem ser "estado": antes, cada quadro de animação/rolagem redesenhava a lista toda
+    val coords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val branding = rememberBranding(item.url)
     // Título original (o YouTube traduz títulos nas listas); depois o da comunidade, se for do mesmo idioma
     val original = rememberOriginalTitle(item)
@@ -74,8 +75,11 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
         Modifier
             .fillMaxWidth()
             .metroTilt(maxDegrees = 2f)
-            .onGloballyPositioned { bounds = it.boundsInRoot() }
-            .combinedClickable(onClick = onClick, onLongClick = { menu(item, bounds) })
+            .onGloballyPositioned { coords[0] = it }
+            .combinedClickable(onClick = onClick, onLongClick = {
+                val c = coords[0]
+                menu(item, if (c != null && c.isAttached) c.boundsInRoot() else androidx.compose.ui.geometry.Rect.Zero)
+            })
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

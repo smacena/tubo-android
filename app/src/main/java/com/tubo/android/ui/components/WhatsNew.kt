@@ -32,6 +32,13 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Troca de abas mais leve, sem travadas",
+            "Efeito cascata agora aparece ao abrir cada aba",
+        ),
+    ),
+    Release(
+        "0.1.35",
+        listOf(
             "Inscrições com lista de letras: toque numa letra para pular direto ao canal",
             "Blocos animados (Live Tiles) na biblioteca; dá para desligar nos ajustes",
             "Fonte no estilo do Windows Phone",
