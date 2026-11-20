@@ -205,6 +205,42 @@ object Settings {
     private val _hiddenActions = MutableStateFlow<Set<VideoAction>>(emptySet())
     val hiddenActions: StateFlow<Set<VideoAction>> = _hiddenActions.asStateFlow()
 
+    // ---------- Abas da tela inicial ----------
+
+    /** Abas da tela inicial, na ordem padrão. "busca" não pode ser escondida (é a do ícone de lupa). */
+    val ALL_TABS = listOf("novidades", "estreias", "descobrir", "inscrições", "biblioteca", "busca")
+    private val _tabOrder = MutableStateFlow(ALL_TABS)
+    val tabOrder: StateFlow<List<String>> = _tabOrder.asStateFlow()
+    private val _hiddenTabs = MutableStateFlow<Set<String>>(emptySet())
+    /** Abas escondidas (a "descobrir" segue a opção [discoverEnabled]). */
+    val hiddenTabs: StateFlow<Set<String>> = _hiddenTabs.asStateFlow()
+
+    fun moveTab(tab: String, delta: Int) {
+        val list = _tabOrder.value.toMutableList()
+        val i = list.indexOf(tab)
+        val j = (i + delta).coerceIn(0, list.lastIndex)
+        if (i < 0 || i == j) return
+        list.removeAt(i)
+        list.add(j, tab)
+        _tabOrder.value = list
+        prefs.edit().putString("tab_order", list.joinToString(",")).apply()
+    }
+
+    fun setTabVisible(tab: String, visible: Boolean) {
+        if (tab == "busca") return
+        if (tab == "descobrir") { setDiscoverEnabled(visible); return }
+        val set = if (visible) _hiddenTabs.value - tab else _hiddenTabs.value + tab
+        _hiddenTabs.value = set
+        prefs.edit().putString("hidden_tabs", set.joinToString(",")).apply()
+    }
+
+    fun resetTabs() {
+        _tabOrder.value = ALL_TABS
+        _hiddenTabs.value = emptySet()
+        setDiscoverEnabled(true)
+        prefs.edit().remove("tab_order").remove("hidden_tabs").apply()
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("tubo", Context.MODE_PRIVATE)
         connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -239,6 +275,10 @@ object Settings {
         _actionOrder.value = merged.distinct()
         _hiddenActions.value = prefs.getString("hidden_actions", "").orEmpty().split(',')
             .mapNotNull { k -> VideoAction.entries.firstOrNull { it.name == k } }.toSet()
+        val savedTabs = prefs.getString("tab_order", "").orEmpty().split(',').filter { it in ALL_TABS }
+        _tabOrder.value = (savedTabs + ALL_TABS.filter { it !in savedTabs }).distinct()
+        _hiddenTabs.value = prefs.getString("hidden_tabs", "").orEmpty().split(',')
+            .filter { it in ALL_TABS && it != "busca" && it != "descobrir" }.toSet()
         _githubToken.value = prefs.getString("github_token", "").orEmpty()
         _sponsorCategories.value = prefs.getStringSet("sponsor_categories", null)?.toSet()
             ?: defaultSponsorCategories()

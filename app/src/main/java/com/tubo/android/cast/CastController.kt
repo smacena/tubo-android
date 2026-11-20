@@ -138,6 +138,11 @@ object CastController {
         val app = context.applicationContext
         active = target
         _state.value = RemoteState(target.name, details.title, details.url)
+        CastLog.clear()
+        LocalStreamServer.tvReached = false
+        CastLog.add("Tubo ${com.tubo.android.BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        CastLog.add("transmitir para ${target.name} (${target.kind}) · vídeo: ${details.title}")
+        CastLog.add("endereço do celular na rede: ${LocalStreamServer.localIp(app)}")
         CastService.start(app, "transmitindo para ${target.name}")
         scope.launch {
             val ok = runCatching {
@@ -145,47 +150,101 @@ object CastController {
                     is Target.Cast -> startCast(app, target, details, positionMs)
                     is Target.Dlna -> startDlna(app, target, details, positionMs)
                 }
-            }.getOrElse { Log.w(TAG, "transmissão falhou", it); false }
+            }.getOrElse {
+                Log.w(TAG, "transmissão falhou", it)
+                CastLog.add("erro: ${it.javaClass.simpleName}: ${it.message}")
+                false
+            }
             if (!ok && _state.value?.error == null) {
-                _state.value = _state.value?.copy(error = "não foi possível transmitir para ${target.name}")
+                val msg = if (!LocalStreamServer.tvReached && target is Target.Cast && castConnected)
+                    "a TV não conseguiu acessar o celular. Confira se os dois estão no mesmo Wi-Fi"
+                else "não foi possível transmitir para ${target.name}"
+                CastLog.add("falhou: $msg")
+                _state.value = _state.value?.copy(error = msg)
             }
         }
     }
 
-    private suspend fun startCast(context: Context, target: Target.Cast, details: VideoDetails, positionMs: Long): Boolean {
+    /** Já conectou ao Chromecast nesta tentativa (para a mensagem de erro certa). */
+    private var castConnected = false
+
+    /**
+     * Qualidades a tentar, da melhor para a mais simples. Se a TV recusar uma (ao carregar
+     * ou já tocando), passa para a próxima, do mesmo ponto.
+     */
+    private var ladder: List<suspend () -> StreamPreparer.Prepared?> = emptyList()
+    private var ladderIndex = 0
+    private val tried = HashSet<String>()
+
+    private fun buildLadder(context: Context, details: VideoDetails): List<suspend () -> StreamPreparer.Prepared?> {
         val wanted = com.tubo.android.data.Settings.castQuality.value
-        val dash = StreamPreparer.dash(context, details, wanted)
-        val prepared = dash ?: StreamPreparer.progressive(context, details) ?: return false
+        val steps = ArrayList<suspend () -> StreamPreparer.Prepared?>()
+        steps += suspend { StreamPreparer.dash(context, details, wanted, 60) }
+        if (wanted > 1080) steps += suspend { StreamPreparer.dash(context, details, 1080, 60) }
+        steps += suspend { StreamPreparer.dash(context, details, 1080, 30) }
+        steps += suspend { StreamPreparer.dash(context, details, 720, 30) }
+        steps += suspend { StreamPreparer.progressive(context, details) }
+        return steps
+    }
+
+    /** Próxima qualidade da lista que ainda não foi tentada (pula as repetidas e as que não existem). */
+    private suspend fun nextPrepared(): StreamPreparer.Prepared? {
+        while (ladderIndex < ladder.size) {
+            val p = runCatching { ladder[ladderIndex++]() }.getOrNull() ?: continue
+            if (tried.add(p.key)) return p
+        }
+        return null
+    }
+
+    private suspend fun startCast(context: Context, target: Target.Cast, details: VideoDetails, positionMs: Long): Boolean {
+        castConnected = false
+        ladder = buildLadder(context, details)
+        ladderIndex = 0
+        tried.clear()
+        CastLog.add("qualidade escolhida nos ajustes: até ${com.tubo.android.data.Settings.castQuality.value}p")
+        var prepared = nextPrepared()
+        if (prepared == null) {
+            CastLog.add("o vídeo não tem nenhum formato que o Chromecast aceite")
+            _state.value = _state.value?.copy(error = "este vídeo não tem formato compatível com a TV")
+            return false
+        }
         _state.value = _state.value?.copy(quality = prepared.description, status = "conectando…")
 
         val session = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }
             ?: run {
+                CastLog.add("conectando ao Chromecast…")
                 sessionReady = CompletableDeferred()
                 router?.selectRoute(target.route)
                 withTimeoutOrNull(25_000) { sessionReady?.await() }
             }
-            ?: return false
+        if (session == null) {
+            CastLog.add("o Chromecast não respondeu em 25 segundos")
+            _state.value = _state.value?.copy(error = "não conectou ao Chromecast. Tente de novo")
+            return false
+        }
+        castConnected = true
+        CastLog.add("conectado: ${session.castDevice?.modelName ?: "?"} (${session.castDevice?.friendlyName ?: target.name})")
         val client = session.remoteMediaClient ?: return false
 
-        // Qualidade escolhida (até 4K); se a TV recusar, 1080p em H.264; por fim, arquivo único
-        if (!castLoad(client, prepared, details, positionMs)) {
-            val fallbacks = listOfNotNull(
-                if (dash != null && wanted > 1080) suspend { StreamPreparer.dash(context, details, 1080) } else null,
-                if (dash != null) suspend { StreamPreparer.progressive(context, details) } else null,
-            )
-            var ok = false
-            for (next in fallbacks) {
-                val p = next() ?: continue
-                _state.value = _state.value?.copy(quality = p.description, status = "tentando ${p.description}…")
-                if (castLoad(client, p, details, positionMs)) { ok = true; break }
+        while (prepared != null) {
+            _state.value = _state.value?.copy(quality = prepared.description, status = "carregando ${prepared.description}…", error = null)
+            CastLog.add("tentando ${prepared.description}")
+            if (castLoad(client, prepared, details, positionMs)) {
+                CastLog.add("a TV aceitou ${prepared.description}")
+                castDetails = details
+                client.registerCallback(castCallback)
+                startPolling()
+                refreshVolume()
+                return true
             }
-            if (!ok) return false
+            CastLog.add("a TV recusou ${prepared.description}")
+            prepared = nextPrepared()
         }
-        castDetails = details
-        client.registerCallback(castCallback)
-        startPolling()
-        refreshVolume()
-        return true
+        _state.value = _state.value?.copy(
+            error = if (LocalStreamServer.tvReached) "a TV recusou todas as qualidades deste vídeo"
+            else "a TV não conseguiu acessar o celular. Confira se os dois estão no mesmo Wi-Fi",
+        )
+        return false
     }
 
     private suspend fun castLoad(client: RemoteMediaClient, p: StreamPreparer.Prepared, details: VideoDetails, positionMs: Long): Boolean {
@@ -202,30 +261,49 @@ object CastController {
             .build()
         val request = MediaLoadRequestData.Builder().setMediaInfo(info).setAutoplay(true).setCurrentTime(positionMs).build()
         val done = CompletableDeferred<Boolean>()
-        client.load(request).setResultCallback { result -> done.complete(result.status.isSuccess) }
+        client.load(request).setResultCallback { result ->
+            if (!result.status.isSuccess) CastLog.add("resposta da TV ao carregar: código ${result.status.statusCode} ${result.status.statusMessage ?: ""}".trim())
+            done.complete(result.status.isSuccess)
+        }
         return withTimeoutOrNull(30_000) { done.await() } ?: false
     }
 
     private var downgrading = false
     private var castDetails: VideoDetails? = null
 
-    /** A TV não aguentou 4K/1440p: recarrega em 1080p H.264 do mesmo ponto. */
+    /** A TV não conseguiu tocar a qualidade atual: tenta a próxima da lista, do mesmo ponto. */
     private fun downgrade() {
         val details = castDetails ?: return
-        val ctx = appContext ?: return
         val client = castContext?.sessionManager?.currentCastSession?.remoteMediaClient ?: return
         downgrading = true
         val pos = _state.value?.positionMs ?: 0
-        _state.value = _state.value?.copy(status = "a TV não aceitou, mudando para 1080p…", error = null)
         scope.launch {
-            val p = StreamPreparer.dash(ctx, details, 1080) ?: StreamPreparer.progressive(ctx, details)
-            if (p != null && castLoad(client, p, details, pos)) _state.value = _state.value?.copy(quality = p.description)
+            var ok = false
+            while (!ok) {
+                val p = nextPrepared() ?: break
+                _state.value = _state.value?.copy(status = "a TV não conseguiu tocar, tentando ${p.description}…", error = null)
+                CastLog.add("tentando ${p.description}")
+                ok = castLoad(client, p, details, pos)
+                if (ok) {
+                    CastLog.add("a TV aceitou ${p.description}")
+                    _state.value = _state.value?.copy(quality = p.description)
+                } else CastLog.add("a TV recusou ${p.description}")
+            }
+            if (!ok) {
+                CastLog.add("nenhuma qualidade funcionou")
+                _state.value = _state.value?.copy(error = "a TV não conseguiu tocar este vídeo em nenhuma qualidade")
+            }
+            // Dá um tempo para a TV mandar o estado do vídeo novo antes de olhar erros de novo
+            delay(3_000)
             downgrading = false
         }
     }
 
     private val castCallback = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() = updateFromCast()
+        override fun onMediaError(error: com.google.android.gms.cast.MediaError) {
+            CastLog.add("erro na TV: ${error.reason ?: error.type ?: "?"} (código ${error.detailedErrorCode ?: "?"})")
+        }
     }
 
     private fun updateFromCast() {
@@ -242,9 +320,12 @@ object CastController {
                 client.isPaused -> "pausado"
                 else -> s.status
             },
-            error = if (idleError && !downgrading) "a TV não conseguiu tocar este vídeo" else s.error,
+            error = s.error,
         )
-        if (idleError && !downgrading && s.quality == "4K" || idleError && !downgrading && s.quality == "1440p") downgrade()
+        if (idleError && !downgrading && s.error == null) {
+            CastLog.add("a TV parou com erro tocando ${s.quality}")
+            downgrade()
+        }
     }
 
     private suspend fun startDlna(context: Context, target: Target.Dlna, details: VideoDetails, positionMs: Long): Boolean {
@@ -254,7 +335,12 @@ object CastController {
             return false
         }
         _state.value = _state.value?.copy(quality = prepared.description)
-        if (!DlnaClient.load(target.device, prepared.url, details.title, prepared.contentType)) return false
+        CastLog.add("enviando ${prepared.description} para a Smart TV")
+        if (!DlnaClient.load(target.device, prepared.url, details.title, prepared.contentType)) {
+            CastLog.add("a Smart TV recusou o vídeo")
+            return false
+        }
+        CastLog.add("a Smart TV aceitou")
         if (positionMs > 5_000) {
             delay(2_500)
             DlnaClient.seek(target.device, positionMs)

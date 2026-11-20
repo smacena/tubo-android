@@ -71,15 +71,43 @@ object LocalStreamServer {
         return "http://${localIp(context)}:$port/$token/$name"
     }
 
-    fun clearRoutes() = routes.clear()
+    fun clearRoutes() {
+        routes.clear()
+        requested.clear()
+    }
 
+    /**
+     * Endereço do celular que a TV vai usar: sempre o do Wi-Fi (ou cabo). Com Wi-Fi e dados
+     * móveis ligados juntos (ex.: "Wi-Fi + dados" da Oppo/Samsung), a conexão principal pode
+     * ser a dos dados móveis, que a TV não alcança.
+     */
     fun localIp(context: Context): String {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        val props = cm.getLinkProperties(cm.activeNetwork)
-        return props?.linkAddresses?.map { it.address }
-            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
-            ?: "127.0.0.1"
+        fun ipv4(network: android.net.Network?): String? =
+            network?.let { cm.getLinkProperties(it) }?.linkAddresses?.map { it.address }
+                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+        @Suppress("DEPRECATION")
+        val local = cm.allNetworks.firstOrNull { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
+            (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) && ipv4(n) != null
+        }
+        val fromWifi = ipv4(local)
+        // Reserva: a interface de Wi-Fi do sistema (wlan…), se a de cima não aparecer
+        val fromInterface = if (fromWifi != null) null else runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && (it.name.startsWith("wlan") || it.name.startsWith("eth")) }
+                .flatMap { it.inetAddresses.toList() }
+                .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+        }.getOrNull()
+        return fromWifi ?: fromInterface ?: ipv4(cm.activeNetwork) ?: "127.0.0.1"
     }
+
+    /** Rotas que a TV já pediu (para saber se ela conseguiu chegar no celular). */
+    val requested: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    /** A TV chegou a pedir alguma coisa desde o começo da transmissão. */
+    @Volatile var tvReached = false
 
     // ---------- Atendimento ----------
 
@@ -109,6 +137,8 @@ object LocalStreamServer {
             writeHead(out, 404, "Not Found", mapOf("Content-Length" to "0"))
             return
         }
+        tvReached = true
+        if (requested.add(segs[1])) CastLog.add("a TV pediu ${segs[1]}")
         val range = headers["range"]?.let(::parseRange)
         val headOnly = method == "HEAD"
         when (route) {
@@ -178,7 +208,10 @@ object LocalStreamServer {
             val chunkEnd = minOf(end, pos + CHUNK - 1)
             val req = Request.Builder().url(route.url).header("Range", "bytes=$pos-$chunkEnd").build()
             YoutubeStreamInterceptor.mediaClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IllegalStateException("YouTube respondeu ${resp.code}")
+                if (!resp.isSuccessful) {
+                    CastLog.add("YouTube respondeu ${resp.code} ao buscar o vídeo para a TV")
+                    throw IllegalStateException("YouTube respondeu ${resp.code}")
+                }
                 val input = resp.body.byteStream()
                 while (true) {
                     val n = input.read(buf)

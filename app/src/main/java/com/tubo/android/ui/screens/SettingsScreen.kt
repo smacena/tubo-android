@@ -140,6 +140,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SwitchRow("lembrar velocidade por canal", "Cada canal volta na velocidade que você usou nele", speedPerChannel, Settings::setSpeedPerChannel)
 
         SettingRow("qualidade na TV (Chromecast)", if (castQuality >= 2160) "até 4K" else "até ${castQuality}p") { dialog = "castQuality" }
+        SettingRow("registro da última transmissão", "o que aconteceu ao transmitir para a TV, para enviar se der problema") { dialog = "castLog" }
         SettingRow("botões abaixo do vídeo", "escolher a ordem e esconder os que não usa") { dialog = "actions" }
         SwitchRow(
             "botões numa barra de ícones redondos",
@@ -213,6 +214,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
 
         Section("aparência")
+        SettingRow("abas da tela inicial", "escolher quais aparecem e em que ordem") { dialog = "tabs" }
         SwitchRow("tema escuro", null, dark, Settings::setDarkTheme)
         SwitchRow("blocos animados (Live Tiles)", "Os blocos da biblioteca viram mostrando o último vídeo", liveTiles, Settings::setLiveTiles)
         Text(
@@ -292,6 +294,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             Settings.LANGUAGE_OPTIONS.map { it.second to it.first },
             contentLanguage, { dialog = null },
         ) { Settings.setContentLanguage(it); dialog = null }
+        "tabs" -> TabOrderDialog { dialog = null }
+        "castLog" -> CastLogDialog { dialog = null }
         "castQuality" -> ChoiceDialog(
             "qualidade na TV",
             Settings.CAST_QUALITY_OPTIONS.map { (if (it >= 2160) "4K (2160p)" else "${it}p") to it },
@@ -371,6 +375,76 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
         )
     }
+}
+
+/** Abas da tela inicial: setas para subir/descer e caixinha para mostrar. */
+@Composable
+private fun TabOrderDialog(onDismiss: () -> Unit) {
+    val order by Settings.tabOrder.collectAsState()
+    val hidden by Settings.hiddenTabs.collectAsState()
+    val discoverOn by Settings.discoverEnabled.collectAsState()
+    fun visible(tab: String) = tab == "busca" || (if (tab == "descobrir") discoverOn else tab !in hidden)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("abas da tela inicial") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(order.size, key = { order[it] }) { i ->
+                    val tab = order[i]
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(
+                            checked = visible(tab),
+                            onCheckedChange = { Settings.setTabVisible(tab, it) },
+                            // A busca fica sempre (é a da lupa no topo)
+                            enabled = tab != "busca",
+                        )
+                        Text(
+                            tab,
+                            color = if (visible(tab)) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { Settings.moveTab(tab, -1) }, enabled = i > 0) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp, "subir")
+                        }
+                        IconButton(onClick = { Settings.moveTab(tab, 1) }, enabled = i < order.lastIndex) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown, "descer")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("pronto") } },
+        dismissButton = { TextButton(onClick = Settings::resetTabs) { Text("ordem padrão") } },
+    )
+}
+
+@Composable
+private fun CastLogDialog(onDismiss: () -> Unit) {
+    val log by com.tubo.android.cast.CastLog.text.collectAsState()
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("registro da transmissão") },
+        text = {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(
+                    log.ifEmpty { "Nenhuma transmissão desde que o app foi aberto." },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                )
+            }
+        },
+        confirmButton = {
+            if (log.isNotEmpty()) TextButton(onClick = {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, "Registro da transmissão do Tubo\n\n$log")
+                context.startActivity(android.content.Intent.createChooser(send, "enviar registro"))
+            }) { Text("enviar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("fechar") } },
+    )
 }
 
 /** Ordem dos botões abaixo do vídeo: setas para subir/descer e caixinha para mostrar. */

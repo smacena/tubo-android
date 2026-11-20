@@ -166,8 +166,11 @@ fun HomeScreen(
     onOpenLink: (String) -> Boolean,
 ) {
     val discoverOn by com.tubo.android.data.Settings.discoverEnabled.collectAsState()
-    val pages = if (discoverOn) listOf("novidades", "estreias", "descobrir", "inscrições", "biblioteca", "busca")
-    else listOf("novidades", "estreias", "inscrições", "biblioteca", "busca")
+    val tabOrder by com.tubo.android.data.Settings.tabOrder.collectAsState()
+    val hiddenTabs by com.tubo.android.data.Settings.hiddenTabs.collectAsState()
+    val pages = remember(tabOrder, hiddenTabs, discoverOn) {
+        tabOrder.filter { it !in hiddenTabs && (it != "descobrir" || discoverOn) }
+    }
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
 
@@ -179,7 +182,7 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp).weight(1f),
             )
-            IconButton(onClick = { scope.launch { pager.animateScrollToPage(pages.lastIndex) } }) {
+            IconButton(onClick = { scope.launch { pager.animateScrollToPage(pages.indexOf("busca").coerceAtLeast(0)) } }) {
                 Icon(Icons.Filled.Search, contentDescription = "buscar", tint = MaterialTheme.colorScheme.onBackground)
             }
             IconButton(onClick = onOpenSettings) {

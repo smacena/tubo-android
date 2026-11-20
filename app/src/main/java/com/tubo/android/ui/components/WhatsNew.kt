@@ -31,6 +31,14 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
+        listOf(
+            "Ajustes: escolha quais abas aparecem na tela inicial e em que ordem",
+            "Transmissão para a TV mais confiável: funciona com os dados móveis ligados e tenta qualidades menores sozinha se a TV recusar",
+            "Ajustes: registro da última transmissão, para enviar se der problema",
+        ),
+    ),
+    Release(
+        "0.1.40",
         listOf("Melhorias de performance"),
     ),
     Release(

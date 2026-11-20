@@ -19,13 +19,14 @@ import javax.xml.transform.stream.StreamResult
 /** Monta o que a TV vai tocar, servido pelo [LocalStreamServer]. */
 object StreamPreparer {
 
-    data class Prepared(val url: String, val contentType: String, val description: String)
+    /** [key] identifica o formato escolhido, para não tentar o mesmo duas vezes. */
+    data class Prepared(val url: String, val contentType: String, val description: String, val key: String = description)
 
     /**
      * Para Chromecast: manifesto DASH com vídeo H.264 (até [maxHeight]) e áudio AAC,
      * os dois passando pelo celular. null se o vídeo não tiver esses formatos.
      */
-    suspend fun dash(context: Context, details: VideoDetails, maxHeight: Int = 1080): Prepared? = withContext(Dispatchers.IO) {
+    suspend fun dash(context: Context, details: VideoDetails, maxHeight: Int = 1080, maxFps: Int = 60): Prepared? = withContext(Dispatchers.IO) {
         val info = details.info
         // Até 1080p: H.264 (toca em qualquer TV). Acima: VP9, o único formato 4K do YouTube
         // (ignora o VP9 HDR, "vp9.2"/"vp09.02", que poucas TVs aceitam por aqui)
@@ -36,7 +37,7 @@ object StreamPreparer {
         val video = info.videoOnlyStreams.orEmpty()
             .filter {
                 it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.itagItem != null &&
-                    it.height <= maxHeight && (isAvc(it) || (isVp9(it) && it.height > 1080))
+                    it.height <= maxHeight && it.fps <= maxFps && (isAvc(it) || (isVp9(it) && it.height > 1080))
             }
             .maxWithOrNull(compareBy({ it.height }, { it.fps }, { if (isAvc(it)) 1 else 0 })) ?: return@withContext null
         val audio = info.audioStreams.orEmpty()
@@ -56,7 +57,8 @@ object StreamPreparer {
         val aMpd = YoutubeProgressiveDashManifestCreator.fromProgressiveStreamingUrl(audio.content, audio.itagItem!!, info.duration)
         val manifest = merge(vMpd, aMpd, vUrl, aUrl)
         val url = LocalStreamServer.publish(context, "manifest.mpd", LocalStreamServer.Route.Text(manifest, "application/dash+xml"))
-        Prepared(url, "application/dash+xml", if (video.height >= 2160) "4K" else "${video.height}p")
+        val label = (if (video.height >= 2160) "4K" else "${video.height}p") + (if (video.fps > 30) " ${video.fps} quadros" else "")
+        Prepared(url, "application/dash+xml", label, "dash-" + video.itag)
     }
 
     /**
@@ -67,14 +69,14 @@ object StreamPreparer {
         LocalStreamServer.clearRoutes()
         Downloads.completed(details.url)?.takeIf { it.kind == "video" }?.let { d ->
             val url = LocalStreamServer.publish(context, "video.mp4", LocalStreamServer.Route.FileRoute(java.io.File(d.filePath!!), "video/mp4"))
-            return@withContext Prepared(url, "video/mp4", "${d.height}p (baixado)")
+            return@withContext Prepared(url, "video/mp4", "${d.height}p (baixado)", "baixado")
         }
         val muxed = details.info.videoStreams.orEmpty()
             .filter { it.format == MediaFormat.MPEG_4 && it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             .maxByOrNull { it.height } ?: return@withContext null
         val length = muxed.itagItem?.contentLength ?: -1
         val url = LocalStreamServer.publish(context, "video.mp4", LocalStreamServer.Route.Proxy(muxed.content, "video/mp4", length))
-        Prepared(url, "video/mp4", "${muxed.height}p")
+        Prepared(url, "video/mp4", "${muxed.height}p (arquivo único)", "unico-" + muxed.itag)
     }
 
     /** Junta os dois manifestos num só (adaptação de áudio dentro do período do vídeo). */
