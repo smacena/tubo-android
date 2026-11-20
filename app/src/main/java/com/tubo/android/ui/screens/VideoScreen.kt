@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -110,6 +111,7 @@ import com.tubo.android.ui.components.PivotHeaders
 import com.tubo.android.ui.components.SubscribeButton
 import com.tubo.android.ui.components.rememberBranding
 import com.tubo.android.ui.components.metroTilt
+import com.tubo.android.ui.components.cascadeItem
 import com.tubo.android.ui.components.VideoSurface
 import com.tubo.android.ui.components.friendlyMessage
 import kotlinx.coroutines.launch
@@ -342,236 +344,247 @@ private fun VideoDetailsList(
         )
     }
 
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-        item(key = "title") {
-            Column(Modifier.padding(16.dp)) {
-                val branding = rememberBranding(details.url)?.let { b ->
-                    b.copy(title = b.title?.takeIf { com.tubo.android.data.DeArrow.sameLanguage(details.title, it) })
+    // Botões abaixo do vídeo, na ordem e com os escondidos dos ajustes; usados nos dois estilos
+    val roundBar by Settings.roundButtonBar.collectAsState()
+    val actionSpecs = mutableListOf<ActionSpec>()
+    fun ActionTile(icon: ImageVector, label: String, onClick: () -> Unit) { actionSpecs += ActionSpec(icon, label, onClick) }
+    val order by Settings.actionOrder.collectAsState()
+    val hidden by Settings.hiddenActions.collectAsState()
+    order.filter { it !in hidden }.forEach { action ->
+        when (action) {
+            VideoAction.QUEUE -> ActionTile(
+                Icons.AutoMirrored.Filled.QueueMusic,
+                if (queueCount > 0) "fila ($queueCount)" else "fila",
+            ) { dialog = "queue" }
+            VideoAction.SPEED -> ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
+            VideoAction.QUALITY -> if (playerState.availableHeights.isNotEmpty()) {
+                ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
+            }
+            VideoAction.SUBTITLES -> if (playerState.subtitles.isNotEmpty() || translation != null || connection.canTranslate()) {
+                ActionTile(
+                    Icons.Filled.Subtitles,
+                    translationState?.let { if (it.done) "pt traduzida" else it.status }
+                        ?: playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
+                ) { dialog = "subs" }
+            }
+            VideoAction.CHAPTERS -> if (details.chapters.isNotEmpty()) {
+                ActionTile(Icons.AutoMirrored.Filled.List, "capítulos") { dialog = "chapters" }
+            }
+            VideoAction.WATCH_LATER -> ActionTile(
+                if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                if (inWatchLater) "na lista" else "depois",
+            ) {
+                scope.launch {
+                    if (inWatchLater) Library.removeFromPlaylist(LocalPlaylist.WATCH_LATER_ID, details.url)
+                    else Library.addToPlaylist(LocalPlaylist.WATCH_LATER_ID, details.toVideoItem())
                 }
-                Text(branding?.title ?: details.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                if (branding?.title != null) {
+            }
+            VideoAction.SAVE -> ActionTile(Icons.AutoMirrored.Filled.PlaylistAdd, "salvar") { videoMenu(details.toVideoItem()) }
+            VideoAction.DOWNLOAD -> {
+                val dl = download
+                ActionTile(
+                    if (dl?.isDone == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                    when {
+                        dl == null -> "baixar"
+                        dl.isDone -> "baixado"
+                        dl.status == "failed" -> "falhou"
+                        dl.totalBytes > 0 -> "${(dl.downloadedBytes * 100 / dl.totalBytes)}%"
+                        else -> "na fila"
+                    },
+                ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
+            }
+            VideoAction.CAST -> ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
+            VideoAction.PIP -> ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
+            VideoAction.BACKGROUND -> ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
+            VideoAction.PODCAST -> ActionTile(Icons.Filled.Podcasts, if (podcast) "podcast ✓" else "podcast") {
+                scope.launch { runCatching { connection.setPodcast(details, !podcast) } }
+            }
+            VideoAction.TIMER -> ActionTile(Icons.Filled.Bedtime, if (sleepAt > 0) "timer ✓" else "timer") { dialog = "sleep" }
+            VideoAction.YOUTUBE -> ActionTile(Icons.Filled.OpenInNew, "YouTube") {
+                val pos = connection.controller.value?.currentPosition ?: 0
+                connection.pause()
+                openInYouTube(context, details.url, pos)
+            }
+            VideoAction.LUMIA -> ActionTile(Icons.Filled.PhoneAndroid, "Lumia") { dialog = "lumia" }
+            VideoAction.SHARE -> ActionTile(Icons.Filled.Share, "compartilhar") {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, details.title)
+                    .putExtra(Intent.EXTRA_TEXT, details.url)
+                context.startActivity(Intent.createChooser(send, "compartilhar"))
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            item(key = "title") {
+                Column(Modifier.padding(16.dp)) {
+                    val branding = rememberBranding(details.url)?.let { b ->
+                        b.copy(title = b.title?.takeIf { com.tubo.android.data.DeArrow.sameLanguage(details.title, it) })
+                    }
+                    Text(branding?.title ?: details.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                    if (branding?.title != null) {
+                        Text(
+                            "título original: ${details.title}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    if (limitReached) {
+                        Text(
+                            "limite diário atingido. Para assistir mais hoje, mude o limite nos ajustes.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     Text(
-                        "título original: ${details.title}",
+                        Format.joinDot(
+                            if (details.isLive) "ao vivo" else Format.views(details.viewCount),
+                            Format.ago(details.uploadedText),
+                            if (details.likeCount > 0) "${Format.compact(details.likeCount)} curtidas" else null,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                if (limitReached) {
-                    Text(
-                        "limite diário atingido. Para assistir mais hoje, mude o limite nos ajustes.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                }
-                Text(
-                    Format.joinDot(
-                        if (details.isLive) "ao vivo" else Format.views(details.viewCount),
-                        Format.ago(details.uploadedText),
-                        if (details.likeCount > 0) "${Format.compact(details.likeCount)} curtidas" else null,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                (vm.playError ?: playerState.error?.takeIf { isCurrent })?.let {
-                    Text(
-                        "não foi possível tocar: $it",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
-
-        item(key = "actions") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val order by Settings.actionOrder.collectAsState()
-                val hidden by Settings.hiddenActions.collectAsState()
-                order.filter { it !in hidden }.forEach { action ->
-                    when (action) {
-                        VideoAction.QUEUE -> ActionTile(
-                            Icons.AutoMirrored.Filled.QueueMusic,
-                            if (queueCount > 0) "fila ($queueCount)" else "fila",
-                        ) { dialog = "queue" }
-                        VideoAction.SPEED -> ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
-                        VideoAction.QUALITY -> if (playerState.availableHeights.isNotEmpty()) {
-                            ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
-                        }
-                        VideoAction.SUBTITLES -> if (playerState.subtitles.isNotEmpty() || translation != null || connection.canTranslate()) {
-                            ActionTile(
-                                Icons.Filled.Subtitles,
-                                translationState?.let { if (it.done) "pt traduzida" else it.status }
-                                    ?: playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
-                            ) { dialog = "subs" }
-                        }
-                        VideoAction.CHAPTERS -> if (details.chapters.isNotEmpty()) {
-                            ActionTile(Icons.AutoMirrored.Filled.List, "capítulos") { dialog = "chapters" }
-                        }
-                        VideoAction.WATCH_LATER -> ActionTile(
-                            if (inWatchLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
-                            if (inWatchLater) "na lista" else "depois",
-                        ) {
-                            scope.launch {
-                                if (inWatchLater) Library.removeFromPlaylist(LocalPlaylist.WATCH_LATER_ID, details.url)
-                                else Library.addToPlaylist(LocalPlaylist.WATCH_LATER_ID, details.toVideoItem())
-                            }
-                        }
-                        VideoAction.SAVE -> ActionTile(Icons.AutoMirrored.Filled.PlaylistAdd, "salvar") { videoMenu(details.toVideoItem()) }
-                        VideoAction.DOWNLOAD -> {
-                            val dl = download
-                            ActionTile(
-                                if (dl?.isDone == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
-                                when {
-                                    dl == null -> "baixar"
-                                    dl.isDone -> "baixado"
-                                    dl.status == "failed" -> "falhou"
-                                    dl.totalBytes > 0 -> "${(dl.downloadedBytes * 100 / dl.totalBytes)}%"
-                                    else -> "na fila"
-                                },
-                            ) { dialog = if (dl == null || dl.status == "failed") "download" else "downloaded" }
-                        }
-                        VideoAction.CAST -> ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
-                        VideoAction.PIP -> ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
-                        VideoAction.BACKGROUND -> ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
-                        VideoAction.PODCAST -> ActionTile(Icons.Filled.Podcasts, if (podcast) "podcast ✓" else "podcast") {
-                            scope.launch { runCatching { connection.setPodcast(details, !podcast) } }
-                        }
-                        VideoAction.TIMER -> ActionTile(Icons.Filled.Bedtime, if (sleepAt > 0) "timer ✓" else "timer") { dialog = "sleep" }
-                        VideoAction.YOUTUBE -> ActionTile(Icons.Filled.OpenInNew, "YouTube") {
-                            val pos = connection.controller.value?.currentPosition ?: 0
-                            connection.pause()
-                            openInYouTube(context, details.url, pos)
-                        }
-                        VideoAction.LUMIA -> ActionTile(Icons.Filled.PhoneAndroid, "Lumia") { dialog = "lumia" }
-                        VideoAction.SHARE -> ActionTile(Icons.Filled.Share, "compartilhar") {
-                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, details.title)
-                                .putExtra(Intent.EXTRA_TEXT, details.url)
-                            context.startActivity(Intent.createChooser(send, "compartilhar"))
-                        }
+                    (vm.playError ?: playerState.error?.takeIf { isCurrent })?.let {
+                        Text(
+                            "não foi possível tocar: $it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
                     }
                 }
             }
-        }
 
-        item(key = "channel") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = details.channelUrl.isNotEmpty()) { onOpen(Screen.Channel(details.channelUrl)) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AsyncImage(
-                    model = details.channelAvatar,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(details.channelName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                    if (details.subscriberCount >= 0) {
-                        Text(Format.subscribers(details.subscriberCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (details.channelUrl.isNotEmpty()) {
-                    SubscribeButton(details.channelUrl, details.channelName, details.channelAvatar)
-                }
-            }
-        }
-
-        if (details.description.isNotBlank()) {
-            item(key = "description") {
-                Column(
+            if (!roundBar) item(key = "actions") {
+                Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { descriptionExpanded = !descriptionExpanded }
-                        .padding(12.dp),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (descriptionExpanded) "mostrar menos" else "mostrar mais",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    actionSpecs.forEach { ActionTileView(it.icon, it.label, it.onClick) }
                 }
             }
-        }
 
-        item(key = "pivot") {
-            PivotHeaders(
-                titles = listOf("relacionados", "comentários", "notas"),
-                selected = tab,
-                onSelect = { tab = it },
-                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-            )
-        }
+            item(key = "channel") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = details.channelUrl.isNotEmpty()) { onOpen(Screen.Channel(details.channelUrl)) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AsyncImage(
+                        model = details.channelAvatar,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(details.channelName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                        if (details.subscriberCount >= 0) {
+                            Text(Format.subscribers(details.subscriberCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (details.channelUrl.isNotEmpty()) {
+                        SubscribeButton(details.channelUrl, details.channelName, details.channelAvatar)
+                    }
+                }
+            }
 
-        if (tab == 2) {
-            item(key = "add-note") {
-                val pos = controllerPosition(connection)
-                Text(
-                    "+ nota em ${Format.duration(pos / 1000).ifEmpty { "0:00" }}",
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth().clickable { addingNoteAt = connection.controller.value?.currentPosition ?: 0 }.padding(16.dp),
+            if (details.description.isNotBlank()) {
+                item(key = "description") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { descriptionExpanded = !descriptionExpanded }
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (descriptionExpanded) "mostrar menos" else "mostrar mais",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            item(key = "pivot") {
+                PivotHeaders(
+                    titles = listOf("relacionados", "comentários", "notas"),
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
                 )
             }
-            if (notes.isEmpty()) item { InfoLine("Anote trechos importantes. Tocar no tempo volta ao ponto do vídeo.") }
-            items(notes, key = { "n|" + it.id }) { note ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+
+            if (tab == 2) {
+                item(key = "add-note") {
+                    val pos = controllerPosition(connection)
                     Text(
-                        Format.duration(note.positionMs / 1000).ifEmpty { "0:00" },
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { connection.seekTo(note.positionMs) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        "+ nota em ${Format.duration(pos / 1000).ifEmpty { "0:00" }}",
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().clickable { addingNoteAt = connection.controller.value?.currentPosition ?: 0 }.padding(16.dp),
                     )
-                    Text(note.text, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                    IconButton(onClick = { scope.launch { Library.deleteNote(note.id) } }) {
-                        Icon(Icons.Filled.Close, contentDescription = "apagar nota", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (notes.isEmpty()) item { InfoLine("Anote trechos importantes. Tocar no tempo volta ao ponto do vídeo.") }
+                items(notes, key = { "n|" + it.id }) { note ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            Format.duration(note.positionMs / 1000).ifEmpty { "0:00" },
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable { connection.seekTo(note.positionMs) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Text(note.text, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                        IconButton(onClick = { scope.launch { Library.deleteNote(note.id) } }) {
+                            Icon(Icons.Filled.Close, contentDescription = "apagar nota", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
-            }
-        } else if (tab == 0) {
-            val related = if (hideShorts) details.related.filterNot { it is VideoItem && it.isShort } else details.related
-            items(related, key = { "r|" + it.url }) { item -> ListItemRow(item, onOpenItem) }
-        } else {
-            when {
-                vm.commentsDisabled -> item { InfoLine("os comentários estão desativados neste vídeo") }
-                vm.comments.isEmpty() && vm.commentsError != null -> item {
-                    ErrorMessage(vm.commentsError!!, onRetry = vm::loadComments)
+            } else if (tab == 0) {
+                val related = if (hideShorts) details.related.filterNot { it is VideoItem && it.isShort } else details.related
+                items(related, key = { "r|" + it.url }) { item ->
+                    Box(Modifier.cascadeItem(related.indexOf(item))) { ListItemRow(item, onOpenItem) }
                 }
-                else -> items(vm.comments.size) { i -> CommentRow(vm.comments[i]) }
-            }
-            if (vm.commentsLoading) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        com.tubo.android.ui.components.MetroProgress()
+            } else {
+                when {
+                    vm.commentsDisabled -> item { InfoLine("os comentários estão desativados neste vídeo") }
+                    vm.comments.isEmpty() && vm.commentsError != null -> item {
+                        ErrorMessage(vm.commentsError!!, onRetry = vm::loadComments)
+                    }
+                    else -> items(vm.comments.size) { i -> CommentRow(vm.comments[i]) }
+                }
+                if (vm.commentsLoading) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            com.tubo.android.ui.components.MetroProgress()
+                        }
                     }
                 }
             }
         }
+        if (roundBar && actionSpecs.isNotEmpty()) RoundActionBar(actionSpecs)
     }
 
     addingNoteAt?.let { at ->
@@ -764,7 +777,7 @@ private fun handleLink(
 }
 
 @Composable
-private fun ActionTile(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ActionTileView(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
         Modifier
             .metroTilt()
@@ -906,4 +919,59 @@ private fun SubtitleDialog(
             }
         },
     )
+}
+
+/** Um botão abaixo do vídeo (ícone, nome e ação), usado nos blocos e na barra redonda. */
+private class ActionSpec(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/**
+ * Barra de ícones redondos no rodapé (app bar do Windows Phone): os 4 primeiros botões
+ * como ícones; os "•••" mostram os nomes e o resto dos botões num menu em texto.
+ */
+@Composable
+private fun RoundActionBar(specs: List<ActionSpec>) {
+    var open by remember { mutableStateOf(false) }
+    val main = specs.take(4)
+    val rest = specs.drop(4)
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+    ) {
+        Text(
+            "•••",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = androidx.compose.ui.unit.TextUnit(3f, androidx.compose.ui.unit.TextUnitType.Sp),
+            modifier = Modifier.align(Alignment.End).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            main.forEach { spec ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(72.dp).clickable { open = false; spec.onClick() },
+                ) {
+                    Box(
+                        Modifier.size(46.dp).border(2.dp, MaterialTheme.colorScheme.onBackground, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(spec.icon, contentDescription = spec.label, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
+                    }
+                    if (open) {
+                        Text(spec.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+        }
+        if (open && rest.isNotEmpty()) {
+            Column(Modifier.padding(top = 8.dp)) {
+                rest.forEach { spec ->
+                    Text(
+                        spec.label,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Light),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.fillMaxWidth().clickable { open = false; spec.onClick() }.padding(vertical = 8.dp, horizontal = 4.dp),
+                    )
+                }
+            }
+        }
+    }
 }

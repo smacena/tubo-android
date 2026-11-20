@@ -135,6 +135,16 @@ object Settings {
 
     fun setCastQuality(h: Int) { _castQuality.value = h; prefs.edit().putInt("cast_quality", h).apply() }
 
+    private val _liveTiles = MutableStateFlow(true)
+    /** Blocos da biblioteca "viram" mostrando a miniatura do último vídeo. */
+    val liveTiles: StateFlow<Boolean> = _liveTiles.asStateFlow()
+    fun setLiveTiles(on: Boolean) { _liveTiles.value = on; prefs.edit().putBoolean("live_tiles", on).apply() }
+
+    private val _roundButtonBar = MutableStateFlow(false)
+    /** Botões do vídeo numa barra de ícones redondos no rodapé (estilo Windows Phone). */
+    val roundButtonBar: StateFlow<Boolean> = _roundButtonBar.asStateFlow()
+    fun setRoundButtonBar(on: Boolean) { _roundButtonBar.value = on; prefs.edit().putBoolean("round_button_bar", on).apply() }
+
     private val _actionOrder = MutableStateFlow(VideoAction.entries.toList())
     /** Ordem dos botões abaixo do vídeo. */
     val actionOrder: StateFlow<List<VideoAction>> = _actionOrder.asStateFlow()
@@ -160,6 +170,8 @@ object Settings {
         _feedMinMinutes.value = prefs.getInt("feed_min_minutes", 0)
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
         _castQuality.value = prefs.getInt("cast_quality", 2160)
+        _liveTiles.value = prefs.getBoolean("live_tiles", true)
+        _roundButtonBar.value = prefs.getBoolean("round_button_bar", false)
         _queueAutoplay.value = prefs.getBoolean("queue_autoplay", true)
         _discoverEnabled.value = prefs.getBoolean("discover", true)
         _blockedChannels.value = prefs.getStringSet("blocked_channels", null)?.toSet() ?: emptySet()

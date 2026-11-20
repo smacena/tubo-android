@@ -28,6 +28,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -59,7 +63,8 @@ fun ListItemRow(item: ListItem, onClick: (ListItem) -> Unit) {
 
 @Composable
 fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
-    val menu = LocalVideoMenu.current
+    val menu = LocalContextMenu.current
+    var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val branding = rememberBranding(item.url)
     // Título original (o YouTube traduz títulos nas listas); depois o da comunidade, se for do mesmo idioma
     val original = rememberOriginalTitle(item)
@@ -69,7 +74,8 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
         Modifier
             .fillMaxWidth()
             .metroTilt(maxDegrees = 2f)
-            .combinedClickable(onClick = onClick, onLongClick = { menu(item) })
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .combinedClickable(onClick = onClick, onLongClick = { menu(item, bounds) })
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -265,8 +271,8 @@ fun PagedItemList(
     val shown = if (hideShorts) items.filterNot { it is VideoItem && it.isShort } else items
     LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding) {
         header?.invoke(this)
-        itemsIndexed(shown, key = { index, item -> "$index|${item.url}" }) { _, item ->
-            ListItemRow(item, onClick)
+        itemsIndexed(shown, key = { index, item -> "$index|${item.url}" }) { index, item ->
+            Box(Modifier.cascadeItem(index)) { ListItemRow(item, onClick) }
         }
         if (loadingMore) {
             item(key = "loading") {

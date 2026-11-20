@@ -7,7 +7,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.tubo.android.R
 import androidx.compose.ui.unit.sp
 
 /**
@@ -50,17 +53,29 @@ fun TuboTheme(dark: Boolean, accent: Color, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, typography = MetroTypography, content = content)
 }
 
+/**
+ * Tubo Sans: a Selawik (fonte livre da Microsoft que lembra a Segoe UI do Windows Phone)
+ * com alguns símbolos acrescentados. Renomeada porque a licença reserva o nome "Selawik".
+ */
+val TuboSans = FontFamily(
+    Font(R.font.tubo_sans_light, FontWeight.Light),
+    Font(R.font.tubo_sans_semilight, FontWeight.ExtraLight),
+    Font(R.font.tubo_sans_regular, FontWeight.Normal),
+    Font(R.font.tubo_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.tubo_sans_bold, FontWeight.Bold),
+)
+
 private val MetroTypography = Typography(
-    displayLarge = TextStyle(fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp),
-    displayMedium = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp),
-    headlineLarge = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Light),
-    headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Light),
-    titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Normal),
-    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 17.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp),
-    bodySmall = TextStyle(fontSize = 13.sp),
-    labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-    labelMedium = TextStyle(fontSize = 13.sp),
-    labelSmall = TextStyle(fontSize = 12.sp),
+    displayLarge = TextStyle(fontFamily = TuboSans, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp),
+    displayMedium = TextStyle(fontFamily = TuboSans, fontSize = 44.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp),
+    headlineLarge = TextStyle(fontFamily = TuboSans, fontSize = 34.sp, fontWeight = FontWeight.Light),
+    headlineMedium = TextStyle(fontFamily = TuboSans, fontSize = 28.sp, fontWeight = FontWeight.Light),
+    titleLarge = TextStyle(fontFamily = TuboSans, fontSize = 21.sp, fontWeight = FontWeight.Normal),
+    titleMedium = TextStyle(fontFamily = TuboSans, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontFamily = TuboSans, fontSize = 17.sp),
+    bodyMedium = TextStyle(fontFamily = TuboSans, fontSize = 15.sp),
+    bodySmall = TextStyle(fontFamily = TuboSans, fontSize = 13.sp),
+    labelLarge = TextStyle(fontFamily = TuboSans, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    labelMedium = TextStyle(fontFamily = TuboSans, fontSize = 13.sp),
+    labelSmall = TextStyle(fontFamily = TuboSans, fontSize = 12.sp),
 )

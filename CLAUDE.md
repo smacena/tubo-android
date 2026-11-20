@@ -10,9 +10,11 @@ Estas regras valem para qualquer sessão que trabalhe neste repositório.
   tudo numa versão só, para não gerar pacotes à toa (economiza minutos do GitHub Actions).
 - Quando o dono pedir para "enumerar" ou "não implementar ainda", só descrever/mostrar.
 
-## Não mexer
-- **Aba "novidades"**: manter como está (atualiza se passaram 30 min; ordem por data;
-  sem algoritmo de recomendação nem mudanças de rolagem/aviso de vídeos novos).
+## Aba "novidades"
+- Manter o funcionamento atual: atualiza se passaram 30 min e mostra os vídeos em ordem
+  de data. **Não** colocar algoritmo de recomendação, aviso de "vídeos novos ↑" nem
+  marcador "desde a última visita" (ideias recusadas pelo dono).
+- Isso não impede mudanças futuras na aba: se o dono pedir, pode mexer.
 
 ## Commits e versões
 - Autor dos commits: `smacena <smacena@users.noreply.github.com>` (endereço privado do

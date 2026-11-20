@@ -78,6 +78,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val updateState by Updater.state.collectAsState()
     val castQuality by Settings.castQuality.collectAsState()
     val queueAutoplay by Settings.queueAutoplay.collectAsState()
+    val liveTiles by Settings.liveTiles.collectAsState()
+    val roundBar by Settings.roundButtonBar.collectAsState()
     val discoverOn by Settings.discoverEnabled.collectAsState()
     val blockedCount = Settings.blockedChannels.collectAsState().value.size
     var lumiaMessage by remember { mutableStateOf<String?>(null) }
@@ -137,6 +139,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         SettingRow("qualidade na TV (Chromecast)", if (castQuality >= 2160) "até 4K" else "até ${castQuality}p") { dialog = "castQuality" }
         SettingRow("botões abaixo do vídeo", "escolher a ordem e esconder os que não usa") { dialog = "actions" }
+        SwitchRow(
+            "botões numa barra de ícones redondos",
+            "Estilo Windows Phone: ícones no rodapé; os \"•••\" mostram os nomes e o resto. Segue a ordem acima",
+            roundBar, Settings::setRoundButtonBar,
+        )
 
         Section("descobrir")
         SwitchRow("aba descobrir", "Recomendações feitas no celular a partir do seu histórico, sem conta", discoverOn, Settings::setDiscoverEnabled)
@@ -195,6 +202,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         Section("aparência")
         SwitchRow("tema escuro", null, dark, Settings::setDarkTheme)
+        SwitchRow("blocos animados (Live Tiles)", "Os blocos da biblioteca viram mostrando o último vídeo", liveTiles, Settings::setLiveTiles)
         Text(
             "cor de destaque",
             style = MaterialTheme.typography.bodyLarge,
@@ -240,7 +248,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         Section("sobre")
         SettingRow("novidades das versões", "o que mudou em cada atualização") { dialog = "changelog" }
         Text(
-            "Tubo ${BuildConfig.VERSION_NAME}\nSem anúncios, sem conta, sem rastreamento. Usa o NewPipeExtractor (GPLv3).",
+            "Tubo ${BuildConfig.VERSION_NAME}\nSem anúncios, sem conta, sem rastreamento. Usa o NewPipeExtractor (GPLv3) e a fonte Tubo Sans, baseada na Selawik da Microsoft (licença SIL Open Font).",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

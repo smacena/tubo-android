@@ -1,6 +1,8 @@
 package com.tubo.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -68,6 +70,7 @@ import com.tubo.android.data.db.PlaylistEntry
 import com.tubo.android.ui.Screen
 import com.tubo.android.ui.components.EmptyMessage
 import com.tubo.android.ui.components.MetroProgress
+import com.tubo.android.ui.components.cascadeItem
 import androidx.compose.ui.graphics.graphicsLayer
 import com.tubo.android.ui.components.GroupAssignDialog
 import com.tubo.android.ui.components.ImportDialog
@@ -208,6 +211,8 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
     var editingGroup by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var muteMenuFor by remember { mutableStateOf<String?>(null) }
+    var jumpOpen by remember { mutableStateOf(false) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     val shown = remember(subs, group, members, query) {
         val channels = group?.let { members[it].orEmpty() }
@@ -216,6 +221,11 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
             .filter { channels == null || it.url in channels }
             // Busca pelo nome, sem diferenciar maiúsculas nem acentos
             .filter { q.isEmpty() || normalize(it.name).contains(q) }
+    }
+    // Canais agrupados pela primeira letra (sem acento); números e símbolos em "#"
+    val letterGroups = remember(shown) {
+        shown.sortedBy { normalize(it.name) }.groupBy { letterOf(it.name) }
+            .toList().sortedBy { (l, _) -> if (l == "#") "{" else l }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -244,14 +254,18 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
         when {
             subs == null -> Box(Modifier.fillMaxSize())
             subs!!.isEmpty() -> EmptyMessage("nenhum canal", "As inscrições ficam salvas só no celular, sem conta Google.")
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 if (shown.isEmpty()) item {
                     if (query.isNotBlank()) EmptyMessage("nenhum canal com \"${query.trim()}\"")
                     else EmptyMessage("grupo vazio", "Toque e segure num canal para colocá-lo em grupos.")
                 }
-                items(shown, key = { it.url }) { sub ->
+                letterGroups.forEach { (letter, channels) ->
+                // Cabeçalho da letra (estilo Windows Phone): tocar abre a grade de letras
+                item(key = "letra|$letter") { LetterHeader(letter) { jumpOpen = true } }
+                items(channels, key = { it.url }) { sub ->
                     Row(
                         Modifier
+                            .cascadeItem(shown.indexOf(sub))
                             .fillMaxWidth()
                             .combinedClickable(
                                 onClick = { onOpenItem(ChannelItem(sub.url, sub.name, sub.avatar, -1, -1)) },
@@ -308,7 +322,24 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
                         }
                     }
                 }
+                }
             }
+        }
+    }
+
+    if (jumpOpen) {
+        JumpListGrid(
+            available = letterGroups.map { it.first }.toSet(),
+            onDismiss = { jumpOpen = false },
+        ) { letter ->
+            jumpOpen = false
+            // Posição do cabeçalho: cada grupo ocupa 1 (cabeçalho) + nº de canais
+            var index = 0
+            for ((l, list) in letterGroups) {
+                if (l == letter) break
+                index += 1 + list.size
+            }
+            scope.launch { listState.scrollToItem(index) }
         }
     }
 
@@ -366,16 +397,20 @@ fun LibraryPage(onOpen: (Screen) -> Unit) {
                         "assistir depois", Icons.Filled.WatchLater, watchLater?.count,
                         onClick = { onOpen(Screen.LocalPlaylist(LocalPlaylist.WATCH_LATER_ID)) },
                         modifier = Modifier.weight(1f),
+                        image = watchLater?.thumbnail, imageCaption = "assistir depois", seed = 0,
                     )
                     com.tubo.android.ui.components.MetroTile(
                         "histórico", Icons.Filled.History, history.size,
                         onClick = { onOpen(Screen.History) }, modifier = Modifier.weight(1f),
+                        image = history.firstOrNull()?.thumbnail, imageCaption = history.firstOrNull()?.title, seed = 1,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val lastDownload = downloads.firstOrNull { it.isDone }
                     com.tubo.android.ui.components.MetroTile(
                         "downloads", Icons.Filled.Download, downloads.count { it.isDone },
                         onClick = { onOpen(Screen.Downloads) }, modifier = Modifier.weight(1f),
+                        image = lastDownload?.thumbnail, imageCaption = lastDownload?.title, seed = 2,
                     )
                     com.tubo.android.ui.components.MetroTile(
                         "notas", Icons.AutoMirrored.Filled.Notes, notes.size,
@@ -496,7 +531,7 @@ fun LocalPlaylistScreen(id: Long, onBack: () -> Unit, onOpenItem: (ListItem) -> 
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(items, key = { it.url }) { e ->
-                    VideoRow(
+                    Box(Modifier.cascadeItem(items.indexOf(e))) { VideoRow(
                         e.toItem(),
                         onClick = { onOpenItem(e.toItem()) },
                         trailing = {
@@ -504,7 +539,7 @@ fun LocalPlaylistScreen(id: Long, onBack: () -> Unit, onOpenItem: (ListItem) -> 
                                 Icon(Icons.Filled.Close, "remover", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
-                    )
+                    ) }
                 }
             }
         }
@@ -559,7 +594,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(history, key = { it.url }) { h ->
-                    VideoRow(
+                    Box(Modifier.cascadeItem(history.indexOf(h))) { VideoRow(
                         h.toItem(),
                         onClick = { onOpenItem(h.toItem()) },
                         trailing = {
@@ -567,7 +602,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
                                 Icon(Icons.Filled.Close, "remover", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
-                    )
+                    ) }
                 }
             }
         }
@@ -718,13 +753,13 @@ fun PremieresPage() {
     LazyColumn(Modifier.fillMaxSize()) {
         items(upcoming, key = { "e|" + it.url }) { v ->
             val item = v.toItem()
-            PremiereRow(item, v.uploadedAt, v.url in reminders) { on ->
+            Box(Modifier.cascadeItem(upcoming.indexOf(v))) { PremiereRow(item, v.uploadedAt, v.url in reminders) { on ->
                 if (!on) com.tubo.android.data.PremiereReminders.remove(context, v.url)
                 else if (Build.VERSION.SDK_INT >= 33 && !com.tubo.android.data.PremiereReminders.canNotify(context)) {
                     pending = item to v.uploadedAt
                     permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 } else enableReminder(context, item, v.uploadedAt, warnIfBlocked = false)
-            }
+            } }
         }
         items(orphans, key = { "o|" + it.url }) { r ->
             val item = VideoItem(r.url, r.title, r.thumbnail, r.channel, null, 0, -1, null, false, false, titleIsOriginal = true, isUpcoming = true, premiereAt = r.at)
@@ -782,3 +817,66 @@ private fun HistoryEntry.toItem() = VideoItem(
 /** Texto em minúsculas e sem acentos, para buscar "musica" e achar "Música". */
 private fun normalize(text: String): String =
     java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+/** Primeira letra para a lista de letras: A–Z (sem acento) ou "#". */
+private fun letterOf(name: String): String {
+    val c = normalize(name.trim()).firstOrNull()?.uppercaseChar() ?: return "#"
+    return if (c in 'A'..'Z') c.toString() else "#"
+}
+
+/** Quadradinho com a letra no começo de cada grupo, como no Windows Phone. */
+@Composable
+private fun LetterHeader(letter: String, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp).size(44.dp)
+            .border(2.dp, MaterialTheme.colorScheme.primary).clickable(onClick = onClick),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            letter.lowercase(),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 5.dp, bottom = 0.dp),
+        )
+    }
+}
+
+/** Grade com todas as letras: as que têm canais em destaque; tocar pula para o grupo. */
+@Composable
+private fun JumpListGrid(available: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val letters = ('A'..'Z').map { it.toString() } + "#"
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0xE6000000)).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
+                items(letters.size) { i ->
+                    val l = letters[i]
+                    val on = l in available
+                    Box(
+                        Modifier.aspectRatio(1f)
+                            .background(if (on) MaterialTheme.colorScheme.primary else Color(0xFF2A2A2A))
+                            .clickable(enabled = on) { onPick(l) },
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
+                        Text(
+                            l.lowercase(),
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = if (on) Color.White else Color(0xFF666666),
+                            modifier = Modifier.padding(start = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

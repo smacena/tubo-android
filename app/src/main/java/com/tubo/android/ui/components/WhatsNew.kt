@@ -32,6 +32,17 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Inscrições com lista de letras: toque numa letra para pular direto ao canal",
+            "Blocos animados (Live Tiles) na biblioteca; dá para desligar nos ajustes",
+            "Fonte no estilo do Windows Phone",
+            "Listas entram em cascata ao abrir as telas",
+            "Novo menu de toque longo no estilo Windows Phone",
+            "Opção nos ajustes para os botões do vídeo numa barra de ícones redondos",
+        ),
+    ),
+    Release(
+        "0.1.34",
+        listOf(
             "Descrição dos vídeos no idioma original (o YouTube estava traduzindo para o inglês)",
             "Carregamento com pontinhos no estilo Windows Phone, no lugar da bolinha",
             "Histórico das versões nesta janela",

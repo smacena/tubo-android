@@ -93,3 +93,27 @@ fun Modifier.metroTilt(maxDegrees: Float = 8f): Modifier {
             cameraDistance = 10f * density
         }
 }
+
+/**
+ * Cascata do Windows Phone: ao abrir uma tela, os itens da lista entram deslizando da
+ * direita, um logo depois do outro. Só nos primeiros instantes da tela; itens que
+ * aparecem depois (rolando) surgem direto.
+ */
+class CascadeState(val openedAt: Long = System.currentTimeMillis())
+
+val LocalCascade = androidx.compose.runtime.compositionLocalOf<CascadeState?> { null }
+
+@Composable
+fun Modifier.cascadeItem(index: Int): Modifier {
+    val state = LocalCascade.current ?: return this
+    val animate = remember { System.currentTimeMillis() - state.openedAt < 450 && index < 10 }
+    if (!animate) return this
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(320, delayMillis = index * 40, easing = FastOutSlowInEasing))
+    }
+    return graphicsLayer {
+        translationX = (1f - progress.value) * 70f * density
+        alpha = progress.value
+    }
+}

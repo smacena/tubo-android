@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import com.tubo.android.ui.components.LocalContextMenu
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.tubo.android.data.ChannelItem
 import com.tubo.android.data.LinkResolver
@@ -60,6 +62,11 @@ fun AppRoot(
 ) {
     val entry = navigator.current
     var menuVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var contextMenu by remember { mutableStateOf<Pair<VideoItem, androidx.compose.ui.geometry.Rect>?>(null) }
+    val behind by androidx.compose.animation.core.animateFloatAsState(
+        if (contextMenu != null) 1f else 0f, androidx.compose.animation.core.tween(200), label = "afastar",
+    )
+    BackHandler(enabled = contextMenu != null) { contextMenu = null }
     val saveableState = rememberSaveableStateHolder()
     val playerState by connection.state.collectAsState()
 
@@ -84,9 +91,15 @@ fun AppRoot(
     }
 
     val immersive = fullscreen || inPip
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
+            // Menu de toque longo aberto: a tela "afasta" (diminui e apaga)
+            .graphicsLayer {
+                val k = behind
+                scaleX = 1f - 0.06f * k; scaleY = 1f - 0.06f * k; alpha = 1f - 0.65f * k
+            }
             .background(if (immersive) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background)
             .then(if (immersive) Modifier else Modifier.safeDrawingPadding()),
     ) {
@@ -103,6 +116,8 @@ fun AppRoot(
                 CompositionLocalProvider(
                     LocalViewModelStoreOwner provides entry,
                     LocalVideoMenu provides { menuVideo = it },
+                    LocalContextMenu provides { v, r -> contextMenu = v to r },
+                    com.tubo.android.ui.components.LocalCascade provides remember(entry.key) { com.tubo.android.ui.components.CascadeState() },
                 ) {
                     when (val screen = entry.screen) {
                         Screen.Home -> HomeScreen(
@@ -164,5 +179,16 @@ fun AppRoot(
                 onClose = connection::stop,
             )
         }
+    }
+
+    // Menu de toque longo por cima de tudo (mesmas coordenadas da tela)
+    contextMenu?.let { (video, bounds) ->
+        com.tubo.android.ui.components.MetroContextMenu(
+            video = video,
+            bounds = bounds,
+            onDismiss = { contextMenu = null },
+            onSaveToPlaylist = { menuVideo = it },
+        )
+    }
     }
 }
