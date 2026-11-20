@@ -70,7 +70,8 @@ object YouTubeRepository {
             subscriberCount = info.uploaderSubscriberCount,
             viewCount = info.viewCount,
             likeCount = info.likeCount,
-            uploadedText = info.textualUploadDate,
+            uploadedText = info.uploadDate?.instant?.toEpochMilli()?.let { com.tubo.android.ui.Format.dateTime(it) }
+                ?: com.tubo.android.ui.Format.isoToBrazilian(info.textualUploadDate),
             description = info.description.toHtml(),
             thumbnail = info.thumbnails.best(),
             durationSeconds = info.duration,

@@ -52,18 +52,34 @@ object Format {
         return "$rel · $day, $time"
     }
 
-    /** A biblioteca devolve datas em inglês ("8 minutes ago"): mostra em português. */
+    /** "16/11/2026 às 19:49", no fuso do celular. */
+    fun dateTime(ms: Long): String {
+        val at = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+        return "%02d/%02d/%04d às %02d:%02d".format(at.dayOfMonth, at.monthValue, at.year, at.hour, at.minute)
+    }
+
+    /** "2026-11-16T14:49:23-08:00" → "16/11/2026 às 19:49"; outros textos passam como estão. */
+    fun isoToBrazilian(text: String?): String? {
+        if (text.isNullOrBlank()) return text
+        return runCatching { dateTime(java.time.OffsetDateTime.parse(text.trim()).toInstant().toEpochMilli()) }
+            .recoverCatching { java.time.LocalDate.parse(text.trim()).let { "%02d/%02d/%04d".format(it.dayOfMonth, it.monthValue, it.year) } }
+            .getOrDefault(text)
+    }
+
+    /** A biblioteca devolve datas em inglês ("8 minutes ago", "1 yr ago"): mostra em português. */
     fun ago(text: String?): String? {
         if (text.isNullOrBlank()) return text
-        val m = Regex("""(?i)^(streamed |premiered )?(\d+) (second|minute|hour|day|week|month|year)s? ago$""").find(text.trim()) ?: return text
+        val m = Regex("""(?i)^(streamed |premiered )?(\d+) ?(seconds?|secs?|minutes?|mins?|hours?|hrs?|hr|days?|weeks?|wks?|months?|mos?|years?|yrs?)\.? ago$""")
+            .find(text.trim()) ?: return isoToBrazilian(text)
         val n = m.groupValues[2].toInt()
-        val unit = when (m.groupValues[3].lowercase()) {
-            "second" -> "s"
-            "minute" -> "min"
-            "hour" -> "h"
-            "day" -> if (n == 1) "dia" else "dias"
-            "week" -> if (n == 1) "semana" else "semanas"
-            "month" -> if (n == 1) "mês" else "meses"
+        val raw = m.groupValues[3].lowercase()
+        val unit = when {
+            raw.startsWith("s") -> "s"
+            raw.startsWith("mi") -> "min"
+            raw.startsWith("h") -> "h"
+            raw.startsWith("d") -> if (n == 1) "dia" else "dias"
+            raw.startsWith("w") -> if (n == 1) "semana" else "semanas"
+            raw.startsWith("mo") -> if (n == 1) "mês" else "meses"
             else -> if (n == 1) "ano" else "anos"
         }
         val prefix = when (m.groupValues[1].trim().lowercase()) {
