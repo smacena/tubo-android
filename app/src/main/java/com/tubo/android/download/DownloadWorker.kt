@@ -96,8 +96,19 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            dao.failed(url, e.localizedMessage ?: e::class.java.simpleName)
-            notifyFinished("download falhou", title)
+            val text = (e.message ?: "") + " " + (e.cause?.message ?: "")
+            val name = e::class.java.simpleName
+            val message = when {
+                text.contains("ENOSPC") || text.contains("No space left", ignoreCase = true) ->
+                    "Sem espaço no celular. Libere espaço e tente de novo."
+                name.contains("UnknownHost") || name.contains("Socket") || name.contains("Connect") || name.contains("SSL") ||
+                    name.contains("EOF") || text.contains("unexpected end of stream", ignoreCase = true) ->
+                    "A internet caiu durante o download. Tente de novo."
+                e is IllegalStateException -> e.message ?: "O download não foi concluído."
+                else -> com.tubo.android.ui.components.friendlyText(e)
+            }
+            dao.failed(url, message)
+            notifyFinished("download falhou", "$title · $message")
             Result.failure()
         } finally {
             temp.deleteRecursively()
@@ -108,6 +119,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private suspend fun download(url: String, streams: List<Stream>, files: List<File>) {
         val sizes = streams.map { s -> s.itagItem?.contentLength?.takeIf { it > 0 } ?: 0L }
         var total = sizes.sum()
+        // Confere o espaço antes de começar (vídeo + áudio separados ocupam o dobro até juntar)
+        val dir = files.first().parentFile
+        if (total > 0 && dir != null) {
+            val needed = total * (if (streams.size > 1) 2 else 1) + 50L * 1024 * 1024
+            if (dir.usableSpace in 1 until needed) {
+                error("Sem espaço no celular: precisa de ${mb(needed)} livres e há ${mb(dir.usableSpace)}.")
+            }
+        }
         var doneBefore = 0L
         streams.forEachIndexed { i, stream ->
             val file = files[i]

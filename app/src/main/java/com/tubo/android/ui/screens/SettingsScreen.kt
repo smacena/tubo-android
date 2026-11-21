@@ -134,6 +134,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingRow("qualidade no Wi-Fi", "${qualityWifi}p") { dialog = "wifi" }
         SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
         SwitchRow("janela flutuante ao sair do app", "Ao apertar o botão de início com um vídeo tocando", autoPip, Settings::setAutoPip)
+        BatteryRow()
 
         SwitchRow("tocar o próximo da fila sozinho", "Ao terminar um vídeo, ele sai da fila e começa o próximo", queueAutoplay, Settings::setQueueAutoplay)
         SwitchRow("legendas traduzidas", "Oferece legenda em português quando o vídeo não tem", translatedSubs, Settings::setTranslatedSubtitles)
@@ -374,6 +375,40 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
         )
+    }
+}
+
+/**
+ * Aviso discreto, só aqui nos ajustes (sem janelas nem lembretes): aparece enquanto o
+ * sistema pode fechar o Tubo para economizar bateria, e some quando a pessoa libera.
+ */
+@Composable
+private fun BatteryRow() {
+    val context = LocalContext.current
+    val power = context.getSystemService(android.os.PowerManager::class.java)
+    fun exempt() = power?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+    var isExempt by remember { mutableStateOf(exempt()) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) isExempt = exempt()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if (isExempt) return
+    SettingRow(
+        "tocar sem interrupção com a tela desligada",
+        "Alguns celulares fecham apps para economizar bateria e o vídeo ou podcast pode parar. Toque para liberar o Tubo",
+    ) {
+        val pkg = android.net.Uri.parse("package:" + context.packageName)
+        runCatching {
+            @android.annotation.SuppressLint("BatteryLife")
+            val i = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+            context.startActivity(i)
+        }.recoverCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+        }
     }
 }
 

@@ -175,6 +175,8 @@ object CastController {
     private var ladder: List<suspend () -> StreamPreparer.Prepared?> = emptyList()
     private var ladderIndex = 0
     private val tried = HashSet<String>()
+    private var currentStep = 0
+    private var currentKey: String? = null
 
     private fun buildLadder(context: Context, details: VideoDetails): List<suspend () -> StreamPreparer.Prepared?> {
         val wanted = com.tubo.android.data.Settings.castQuality.value
@@ -191,7 +193,11 @@ object CastController {
     private suspend fun nextPrepared(): StreamPreparer.Prepared? {
         while (ladderIndex < ladder.size) {
             val p = runCatching { ladder[ladderIndex++]() }.getOrNull() ?: continue
-            if (tried.add(p.key)) return p
+            if (tried.add(p.key)) {
+                currentStep = ladderIndex - 1
+                currentKey = p.key
+                return p
+            }
         }
         return null
     }
@@ -335,6 +341,7 @@ object CastController {
             return false
         }
         _state.value = _state.value?.copy(quality = prepared.description)
+        castDetails = details
         CastLog.add("enviando ${prepared.description} para a Smart TV")
         if (!DlnaClient.load(target.device, prepared.url, details.title, prepared.contentType)) {
             CastLog.add("a Smart TV recusou o vídeo")
@@ -350,10 +357,67 @@ object CastController {
         return true
     }
 
+    private var wifiWait: Job? = null
+
+    /**
+     * O Wi-Fi caiu no meio da transmissão (o celular é a ponte do vídeo): espera voltar
+     * e manda a TV continuar do mesmo ponto, na mesma qualidade.
+     */
+    private fun waitForWifi() {
+        if (wifiWait?.isActive == true) return
+        val ctx = appContext ?: return
+        val pos = _state.value?.positionMs ?: 0
+        downgrading = true // a TV vai dar erro sem o celular: não é culpa da qualidade
+        CastLog.add("o Wi-Fi do celular caiu; esperando voltar")
+        _state.value = _state.value?.copy(status = "o Wi-Fi caiu · continua quando voltar", error = null)
+        wifiWait = scope.launch {
+            com.tubo.android.net.Connectivity.awaitNetwork(ctx, wifiOnly = true)
+            delay(2_500)
+            CastLog.add("o Wi-Fi voltou (endereço ${LocalStreamServer.localIp(ctx)}); continuando de ${pos / 1000}s")
+            val details = castDetails
+            when (val t = active) {
+                is Target.Cast -> {
+                    // O Chromecast reconecta sozinho; espera a sessão voltar
+                    var client: RemoteMediaClient? = null
+                    repeat(20) {
+                        client = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }?.remoteMediaClient
+                        if (client != null) return@repeat
+                        delay(1_000)
+                    }
+                    val c = client
+                    if (c != null && details != null) {
+                        ladderIndex = currentStep
+                        currentKey?.let { tried.remove(it) }
+                        val p = nextPrepared()
+                        if (p != null && castLoad(c, p, details, pos)) {
+                            CastLog.add("a TV continuou em ${p.description}")
+                            _state.value = _state.value?.copy(quality = p.description, status = "carregando…")
+                            c.unregisterCallback(castCallback)
+                            c.registerCallback(castCallback)
+                        } else CastLog.add("a TV não aceitou continuar")
+                    } else CastLog.add("o Chromecast não voltou a conectar")
+                }
+                is Target.Dlna -> if (details != null) {
+                    runCatching { startDlna(ctx, t, details, pos) }
+                }
+                null -> {}
+            }
+            delay(3_000)
+            downgrading = false
+        }
+    }
+
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
             while (isActive) {
+                val ctx = appContext
+                if (ctx != null && active != null && !com.tubo.android.net.Connectivity.hasWifi(ctx)) {
+                    waitForWifi()
+                    delay(1_000)
+                    continue
+                }
+                if (wifiWait?.isActive == true) { delay(1_000); continue }
                 when (val t = active) {
                     is Target.Cast -> updateFromCast()
                     is Target.Dlna -> DlnaClient.status(t.device)?.let { st ->
@@ -442,6 +506,7 @@ object CastController {
         val t = active
         active = null
         pollJob?.cancel()
+        wifiWait?.cancel()
         scope.launch {
             when (t) {
                 is Target.Cast -> runCatching {

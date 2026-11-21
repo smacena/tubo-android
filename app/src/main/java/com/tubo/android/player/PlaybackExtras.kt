@@ -35,6 +35,8 @@ class PlaybackExtras(
     }
 
     fun stop() {
+        networkWait?.cancel()
+        com.tubo.android.net.PlaybackActivity.playing = false
         saveProgress()
         player.removeListener(this)
         tickJob?.cancel()
@@ -50,6 +52,31 @@ class PlaybackExtras(
             val found = runCatching { SponsorBlock.segments(url, Settings.sponsorCategories.value) }
                 .getOrDefault(emptyList())
             if (segmentsFor == url) segments = found
+        }
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        com.tubo.android.net.PlaybackActivity.playing = playWhenReady
+    }
+
+    private var networkWait: Job? = null
+
+    /**
+     * Internet caiu (túnel, elevador, troca de rede) e o que estava carregado acabou:
+     * espera a conexão voltar e continua do mesmo ponto, sozinho.
+     */
+    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+        if (com.tubo.android.net.Connectivity.isOnline(context)) return // outros erros: PlayerConnection cuida
+        if (networkWait?.isActive == true) return
+        val url = player.currentMediaItem?.mediaId ?: return
+        val position = player.currentPosition
+        networkWait = scope.launch {
+            com.tubo.android.net.Connectivity.awaitNetwork(context)
+            delay(1_500) // a rede nova costuma levar um instante para funcionar de verdade
+            if (player.currentMediaItem?.mediaId != url) return@launch
+            player.seekTo(position)
+            player.prepare()
+            player.play()
         }
     }
 

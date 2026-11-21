@@ -60,8 +60,9 @@ object Updater {
     fun schedule(context: Context) {
         val request = PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 30, TimeUnit.MINUTES)
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork("auto-update", ExistingPeriodicWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("auto-update", ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /** Ao abrir o app: confere uma vez por dia, em silêncio. */
@@ -121,15 +122,21 @@ object Updater {
     }
 
     /** Baixa e instala (botão "instalar" ou atualização automática). */
-    suspend fun downloadAndInstall(context: Context, release: Release) {
+    suspend fun downloadAndInstall(context: Context, release: Release, onlyIfIdle: Boolean = false): Boolean {
         _state.value = State.Downloading(0f)
         val file = runCatching { download(context, release) }.getOrElse {
             _state.value = State.Error(it.localizedMessage ?: "erro no download")
-            return
+            return false
+        }
+        // Começou a tocar algo enquanto baixava: deixa para depois
+        if (onlyIfIdle && com.tubo.android.net.PlaybackActivity.busy) {
+            _state.value = State.Available(release)
+            return false
         }
         _state.value = State.Installing
         runCatching { install(context, file, release) }
             .onFailure { _state.value = State.Error(it.localizedMessage ?: "erro ao instalar") }
+        return true
     }
 
     private suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
@@ -233,7 +240,10 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         Updater.check(silent = true)
         val available = Updater.state.value as? Updater.State.Available ?: return Result.success()
-        Updater.downloadAndInstall(applicationContext, available.release)
+        // Instalar fecha o app: não interrompe quem está vendo, ouvindo ou transmitindo.
+        // Tenta de novo mais tarde (o Android espera um pouco mais a cada vez)
+        if (com.tubo.android.net.PlaybackActivity.busy) return Result.retry()
+        if (!Updater.downloadAndInstall(applicationContext, available.release, onlyIfIdle = true)) return Result.retry()
         return Result.success()
     }
 }

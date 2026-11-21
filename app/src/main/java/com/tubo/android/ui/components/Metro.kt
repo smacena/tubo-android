@@ -131,19 +131,33 @@ fun EmptyMessage(title: String, subtitle: String? = null, modifier: Modifier = M
 }
 
 /** Mensagem curta de erro amigável. */
-fun Throwable.friendlyMessage(): String {
-    val name = this::class.java.simpleName
+fun Throwable.friendlyMessage(): String = friendlyText(this)
+
+/** Mensagem clara, em português, para erros do YouTube e da internet (nada de texto técnico em inglês). */
+fun friendlyText(e: Throwable): String {
+    val name = e::class.java.simpleName
+    val text = ((e.localizedMessage ?: "") + " " + (e.cause?.localizedMessage ?: "")).lowercase()
     return when {
-        name.contains("UnknownHost") || name.contains("ConnectException") || name.contains("SocketTimeout") ->
-            "Sem conexão com a internet."
-        (localizedMessage ?: "").contains("Premieres in") || (localizedMessage ?: "").contains("LIVE_STREAM_OFFLINE") ->
+        name.contains("UnknownHost") || name.contains("ConnectException") || name.contains("SocketTimeout") ||
+            name.contains("NoRouteToHost") -> "Sem conexão com a internet."
+        text.contains("premieres in") || text.contains("live_stream_offline") ->
             "Esta estreia ainda não começou. Veja a aba estreias para ser avisado."
         name.contains("ReCaptcha") -> "O YouTube pediu uma verificação. Tente de novo em alguns minutos."
-        name.contains("AgeRestricted") -> "Vídeo com restrição de idade."
-        name.contains("GeographicRestriction") -> "Vídeo indisponível no seu país."
-        name.contains("Private") -> "Vídeo privado."
-        name.contains("ContentNotAvailable") || name.contains("Unavailable") -> "Conteúdo indisponível."
-        name.contains("Paid") || name.contains("Premium") -> "Conteúdo pago ou exclusivo para membros."
-        else -> localizedMessage ?: name
+        name.contains("AgeRestricted") || text.contains("confirm your age") || text.contains("age-restricted") ||
+            text.contains("inappropriate for some users") -> "Vídeo com restrição de idade: o YouTube só mostra com login."
+        name.contains("GeographicRestriction") || text.contains("not available in your country") -> "Vídeo indisponível no seu país."
+        name.contains("Private") || text.contains("private video") || text.contains("video is private") -> "Este vídeo é privado."
+        text.contains("terminated") -> "Este vídeo não existe mais: o canal foi encerrado."
+        text.contains("copyright") -> "Este vídeo foi removido por direitos autorais."
+        text.contains("removed") || text.contains("no longer available") -> "Este vídeo foi removido."
+        name.contains("Paid") || name.contains("Premium") || text.contains("members") ->
+            "Conteúdo pago ou exclusivo para membros do canal."
+        name.contains("ContentNotAvailable") || name.contains("Unavailable") || text.contains("unavailable") ->
+            "Este vídeo não está disponível."
+        name.contains("ExtractionException") || name.contains("Parsing") ->
+            "O YouTube mudou algo e não deu para abrir. Tente de novo mais tarde; uma atualização do app deve resolver."
+        // Mensagens do próprio app (já em português)
+        e is IllegalStateException && !e.message.isNullOrBlank() -> e.message!!
+        else -> "Não foi possível carregar. Tente de novo."
     }
 }

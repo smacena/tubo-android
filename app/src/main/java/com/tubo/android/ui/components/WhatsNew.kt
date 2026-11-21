@@ -32,6 +32,15 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Se a internet cair, o vídeo continua sozinho quando ela voltar",
+            "Transmissão para a TV continua sozinha se o Wi-Fi cair e voltar",
+            "A atualização automática espera você terminar de ver ou ouvir",
+            "Mensagens de erro mais claras e em português",
+        ),
+    ),
+    Release(
+        "0.1.41",
+        listOf(
             "Ajustes: escolha quais abas aparecem na tela inicial e em que ordem",
             "Transmissão para a TV mais confiável: funciona com os dados móveis ligados e tenta qualidades menores sozinha se a TV recusar",
             "Ajustes: registro da última transmissão, para enviar se der problema",

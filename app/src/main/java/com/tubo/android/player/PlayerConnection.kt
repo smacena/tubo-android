@@ -56,8 +56,22 @@ class PlayerConnection(context: Context) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
         override fun onPlayerError(error: PlaybackException) {
+            // Sem internet: o serviço espera a conexão voltar e continua sozinho
+            if (!com.tubo.android.net.Connectivity.isOnline(appContext)) {
+                _state.value = _state.value.copy(error = "sem internet · o vídeo continua sozinho quando a conexão voltar")
+                return
+            }
             if (recoverFromError()) return
-            _state.value = _state.value.copy(error = error.localizedMessage ?: error.errorCodeName)
+            val message = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "A conexão está ruim e o vídeo não carregou. Tente de novo."
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "O YouTube recusou o vídeo agora. Tente de novo em instantes."
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "Este celular não conseguiu tocar este formato. Tente outra qualidade."
+                else -> "Não foi possível tocar este vídeo. Tente de novo."
+            }
+            _state.value = _state.value.copy(error = message)
         }
     }
 
@@ -350,6 +364,8 @@ class PlayerConnection(context: Context) {
             height = resolved?.height ?: 0,
             availableHeights = resolved?.availableHeights.orEmpty(),
             subtitles = subtitles,
+            // Voltou a tocar (ex.: a internet voltou): some o aviso de erro
+            error = if (c.isPlaying) null else _state.value.error,
         )
     }
 
