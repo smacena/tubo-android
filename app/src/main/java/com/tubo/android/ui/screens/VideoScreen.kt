@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -236,7 +237,11 @@ fun VideoScreen(
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // Tela larga (tablet, dobrável aberto): vídeo e detalhes à esquerda, relacionados à direita
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxWidth > maxHeight)
+    Row(Modifier.fillMaxSize()) {
+    Column(if (wide) Modifier.weight(0.62f).fillMaxHeight() else Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             VideoSurface(
                 player = controller,
@@ -276,8 +281,30 @@ fun VideoScreen(
                 onBackgroundPlay = onBackgroundPlay,
                 onEnterPip = onEnterPip,
                 onChangeQuality = { h -> scope.launch { runCatching { connection.changeQuality(details, h) } } },
+                showRelated = !wide,
             )
         }
+    }
+    if (wide && details != null) RelatedPane(details, onOpenItem, Modifier.weight(0.38f).fillMaxHeight())
+    }
+    }
+}
+
+/** Coluna de relacionados ao lado do vídeo, nas telas largas. */
+@Composable
+private fun RelatedPane(details: VideoDetails, onOpenItem: (ListItem) -> Unit, modifier: Modifier = Modifier) {
+    val hideShorts by Settings.hideShorts.collectAsState()
+    val related = if (hideShorts) details.related.filterNot { it is VideoItem && it.isShort } else details.related
+    LazyColumn(modifier) {
+        item(key = "titulo") {
+            Text(
+                "relacionados",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+        items(related, key = { "r|" + it.url }) { item -> ListItemRow(item, onOpenItem) }
     }
 }
 
@@ -292,10 +319,13 @@ private fun VideoDetailsList(
     onBackgroundPlay: () -> Unit,
     onEnterPip: () -> Unit,
     onChangeQuality: (Int) -> Unit,
+    showRelated: Boolean = true,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var tab by remember { mutableStateOf(0) }
+    // Relacionados na coluna ao lado: aqui ficam só comentários e notas
+    if (!showRelated && tab == 0) tab = 1
     var descriptionExpanded by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
@@ -527,9 +557,9 @@ private fun VideoDetailsList(
 
             item(key = "pivot") {
                 PivotHeaders(
-                    titles = listOf("relacionados", "comentários", "notas"),
-                    selected = tab,
-                    onSelect = { tab = it },
+                    titles = if (showRelated) listOf("relacionados", "comentários", "notas") else listOf("comentários", "notas"),
+                    selected = if (showRelated) tab else tab - 1,
+                    onSelect = { tab = if (showRelated) it else it + 1 },
                     modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
                 )
             }

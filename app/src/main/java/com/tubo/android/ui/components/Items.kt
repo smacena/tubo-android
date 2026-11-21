@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -273,10 +274,23 @@ fun PagedItemList(
     }
     val hideShorts by Settings.hideShorts.collectAsState()
     val shown = if (hideShorts) items.filterNot { it is VideoItem && it.isShort } else items
-    LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding) {
+    // Telas largas (tablet, dobrável aberto, celular deitado em tela dividida): mais de uma coluna
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val columns = listColumns(maxWidth)
+    LazyColumn(modifier = Modifier.fillMaxSize(), state = state, contentPadding = contentPadding) {
         header?.invoke(this)
-        itemsIndexed(shown, key = { index, item -> "$index|${item.url}" }) { index, item ->
-            ListItemRow(item, onClick)
+        if (columns == 1) {
+            itemsIndexed(shown, key = { index, item -> "$index|${item.url}" }) { index, item ->
+                ListItemRow(item, onClick)
+            }
+        } else {
+            val rows = shown.chunked(columns)
+            itemsIndexed(rows, key = { index, row -> "$index|${row.first().url}" }) { _, row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { item -> Box(Modifier.weight(1f)) { ListItemRow(item, onClick) } }
+                    repeat(columns - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
         if (loadingMore) {
             item(key = "loading") {
@@ -286,4 +300,8 @@ fun PagedItemList(
             }
         }
     }
+    }
 }
+
+/** Quantas colunas de vídeos cabem na largura (1 no celular em pé). */
+fun listColumns(width: androidx.compose.ui.unit.Dp): Int = (width.value / 420f).toInt().coerceIn(1, 4)

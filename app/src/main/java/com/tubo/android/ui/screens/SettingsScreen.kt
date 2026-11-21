@@ -396,19 +396,81 @@ private fun BatteryRow() {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    if (isExempt) return
-    SettingRow(
-        "tocar sem interrupção com a tela desligada",
-        "Alguns celulares fecham apps para economizar bateria e o vídeo ou podcast pode parar. Toque para liberar o Tubo",
-    ) {
-        val pkg = android.net.Uri.parse("package:" + context.packageName)
-        runCatching {
-            @android.annotation.SuppressLint("BatteryLife")
-            val i = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
-            context.startActivity(i)
-        }.recoverCatching {
-            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+    val tip = remember { brandBatteryTip() }
+    val pkg = android.net.Uri.parse("package:" + context.packageName)
+    fun openAppDetails() = runCatching {
+        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+    }
+    if (!isExempt) {
+        SettingRow(
+            "tocar sem interrupção com a tela desligada",
+            "Alguns celulares fecham apps para economizar bateria e o vídeo ou podcast pode parar. Toque para liberar o Tubo" +
+                (tip?.let { "\nDepois, no seu ${it.brand}: ${it.text}" } ?: ""),
+        ) {
+            runCatching {
+                @android.annotation.SuppressLint("BatteryLife")
+                val i = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+                context.startActivity(i)
+            }.recoverCatching { openAppDetails().getOrThrow() }
         }
+    } else if (tip != null) {
+        // Já liberado no Android; a marca tem uma trava a mais, só dela
+        SettingRow("dica para celulares ${tip.brand}", "Se o vídeo ou podcast parar com a tela desligada: ${tip.text}") {
+            val opened = tip.screens.any { component ->
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent().setComponent(component)
+                            .putExtra("package_name", context.packageName)
+                            .putExtra("package_label", "Tubo")
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }.isSuccess
+            }
+            if (!opened) openAppDetails()
+        }
+    }
+}
+
+private class BatteryTip(val brand: String, val text: String, val screens: List<android.content.ComponentName> = emptyList())
+
+/** Trava de bateria própria de cada marca (além do ajuste padrão do Android). */
+private fun brandBatteryTip(): BatteryTip? {
+    fun c(pkg: String, cls: String) = android.content.ComponentName(pkg, cls)
+    val maker = android.os.Build.MANUFACTURER.lowercase()
+    val brand = android.os.Build.BRAND.lowercase()
+    fun any(vararg names: String) = names.any { maker.contains(it) || brand.contains(it) }
+    return when {
+        any("xiaomi", "redmi", "poco") -> BatteryTip(
+            "Xiaomi",
+            "em Bateria, escolha \"Sem restrições\" e ative \"Início automático\".",
+            listOf(
+                c("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
+                c("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ),
+        )
+        any("samsung") -> BatteryTip(
+            "Samsung",
+            "em Bateria, escolha \"Irrestrito\" e confira se o Tubo não está em \"Apps em suspensão\".",
+            listOf(c("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")),
+        )
+        any("oppo", "realme", "oneplus") -> BatteryTip(
+            if (any("realme")) "Realme" else if (any("oneplus")) "OnePlus" else "Oppo",
+            "em Uso da bateria, ative \"Permitir atividade em segundo plano\".",
+            listOf(c("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity")),
+        )
+        any("vivo", "iqoo") -> BatteryTip(
+            "Vivo",
+            "em Bateria, permita \"Consumo alto em segundo plano\".",
+            listOf(c("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity")),
+        )
+        any("huawei", "honor") -> BatteryTip(
+            if (any("honor")) "Honor" else "Huawei",
+            "em Iniciar apps, desative \"Gerenciar automaticamente\" e deixe as três opções ligadas.",
+            listOf(c("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+        )
+        any("asus") -> BatteryTip("Asus", "no Gerenciador móvel, permita o Tubo em \"Início automático\".")
+        any("tecno", "infinix", "itel") -> BatteryTip("Transsion", "em Gerenciamento de bateria, permita o Tubo rodar em segundo plano.")
+        else -> null // Motorola, Nokia, Pixel e outros: o ajuste padrão do Android basta
     }
 }
 

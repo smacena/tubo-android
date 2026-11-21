@@ -32,6 +32,14 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Tablets e celulares dobráveis: vídeo com relacionados ao lado e listas em colunas",
+            "Em tela grande, girar não liga mais a tela cheia sozinho",
+            "Ajustes: dica de bateria específica para a marca do seu celular",
+        ),
+    ),
+    Release(
+        "0.1.42",
+        listOf(
             "Se a internet cair, o vídeo continua sozinho quando ela voltar",
             "Transmissão para a TV continua sozinha se o Wi-Fi cair e voltar",
             "A atualização automática espera você terminar de ver ou ouvir",
