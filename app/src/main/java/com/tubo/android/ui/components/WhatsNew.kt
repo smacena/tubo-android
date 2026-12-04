@@ -31,7 +31,7 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
-        listOf("Melhorias de performance"),
+        listOf("Tela cheia: vídeos em pé (como Shorts) agora ficam em pé e ocupam a tela toda"),
     ),
     Release(
         "0.1.45",

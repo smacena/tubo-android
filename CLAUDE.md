@@ -25,9 +25,10 @@ Estas regras valem para qualquer sessão que trabalhe neste repositório.
 - A cada versão nova, atualizar o histórico em
   `app/src/main/java/com/tubo/android/ui/components/WhatsNew.kt`: nova entrada com
   `version = null` no topo e trocar o `null` da anterior pelo número que ela recebeu.
-- Texto da entrada: quando a versão só tem correções ou ajustes de desempenho, escrever
-  apenas "Melhorias de performance", sem listar as mudanças. Funcionalidade nova, sim,
-  descrever na janelinha.
+- Texto da entrada: "Melhorias de performance" (sem listar as mudanças) só quando a versão
+  corrige um bug ou erro que impedia o app de funcionar. As demais mudanças (funcionalidade
+  nova, ajustes, correções menores como a da tela cheia) são descritas na janelinha.
+- A janelinha mostra só as mudanças que o dono pediu; mudanças nestas regras não aparecem nela.
 
 ## Comunicação
 - Responder em português, de forma simples (o dono não é programador).
