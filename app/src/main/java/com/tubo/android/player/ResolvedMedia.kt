@@ -40,4 +40,6 @@ data class ResolvedMedia(
     val audioOnly: Boolean = false,
     /** Arquivo baixado no celular. */
     val isLocal: Boolean = false,
+    /** Qualidade automática: o player troca sozinho entre as qualidades conforme a internet. */
+    val auto: Boolean = false,
 )

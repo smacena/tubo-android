@@ -33,6 +33,8 @@ data class PlayerUiState(
     val isBuffering: Boolean = false,
     val speed: Float = 1f,
     val height: Int = 0,
+    /** Qualidade automática ligada para o vídeo atual. */
+    val autoQuality: Boolean = false,
     val availableHeights: List<Int> = emptyList(),
     val subtitles: List<SubtitleOption> = emptyList(),
     val error: String? = null,
@@ -42,6 +44,9 @@ data class PlayerUiState(
 )
 
 data class SubtitleOption(val label: String, val language: String?, val selected: Boolean, internal val groupIndex: Int)
+
+/** Valor de "qualidade automática" na troca de qualidade. */
+const val AUTO_QUALITY = 0
 
 /** Liga a interface ao [PlaybackService] (mesmo processo) através de um MediaController. */
 class PlayerConnection(context: Context) {
@@ -166,11 +171,16 @@ class PlayerConnection(context: Context) {
     private var currentChannel: String? = null
 
     /** Troca a qualidade mantendo a posição. */
+    /** [height] 0 = automática (até o máximo dos ajustes para a rede atual). */
     suspend fun changeQuality(details: VideoDetails, height: Int) {
         val c = _controller.value ?: return
         val position = c.currentPosition
         val wasPlaying = c.playWhenReady
-        val resolved = MediaResolver.resolve(details.info, height, audioOnly = PlayerModes.podcast.value)
+        val resolved = if (height == AUTO_QUALITY) {
+            MediaResolver.resolve(details.info, Settings.preferredQuality(), audioOnly = PlayerModes.podcast.value, auto = true)
+        } else {
+            MediaResolver.resolve(details.info, height, audioOnly = PlayerModes.podcast.value, auto = false)
+        }
             .also(PlaybackRegistry::putResolved)
         c.setMediaItem(mediaItemFor(details, resolved), position)
         c.prepare()
@@ -298,7 +308,12 @@ class PlayerConnection(context: Context) {
             val fresh = if (attempt == 1) {
                 runCatching {
                     val d = com.tubo.android.data.YouTubeRepository.video(url).also(PlaybackRegistry::putDetails)
-                    MediaResolver.resolve(d.info, resolved.height.takeIf { it > 0 } ?: Settings.preferredQuality(), resolved.audioOnly)
+                    MediaResolver.resolve(
+                        d.info,
+                        if (resolved.auto) Settings.preferredQuality() else resolved.height.takeIf { it > 0 } ?: Settings.preferredQuality(),
+                        resolved.audioOnly,
+                        auto = resolved.auto,
+                    )
                         .let { r -> r.copy(subtitles = (resolved.subtitles.filter { it.uri.startsWith("file:") } + r.subtitles)) }
                 }.getOrNull() ?: resolved
             } else {
@@ -361,7 +376,9 @@ class PlayerConnection(context: Context) {
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             speed = c.playbackParameters.speed,
-            height = resolved?.height ?: 0,
+            // Automática: mostra a qualidade que está tocando agora
+            height = if (resolved?.auto == true) c.videoSize.height.takeIf { it > 0 } ?: resolved.height else resolved?.height ?: 0,
+            autoQuality = resolved?.auto == true,
             availableHeights = resolved?.availableHeights.orEmpty(),
             subtitles = subtitles,
             // Voltou a tocar (ex.: a internet voltou): some o aviso de erro

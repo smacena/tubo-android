@@ -32,6 +32,13 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Histórico de buscas: toque no campo de busca para ver e repetir as anteriores",
+            "Qualidade automática: ajusta conforme a sua internet, sem passar das qualidades máximas (ajustes ou botão de qualidade do vídeo)",
+        ),
+    ),
+    Release(
+        "0.1.43",
+        listOf(
             "Tablets e celulares dobráveis: vídeo com relacionados ao lado e listas em colunas",
             "Em tela grande, girar não liga mais a tela cheia sozinho",
             "Ajustes: dica de bateria específica para a marca do seu celular",

@@ -17,6 +17,7 @@ class TuboApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         CrashReporter.install(this)
         Settings.init(this)
+        com.tubo.android.data.SearchHistory.init(this)
         com.tubo.android.data.Library.init(this)
         com.tubo.android.cast.CastController.init(this)
         com.tubo.android.data.Discover.init(this)

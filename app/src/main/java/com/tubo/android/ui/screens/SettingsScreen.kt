@@ -79,6 +79,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val castQuality by Settings.castQuality.collectAsState()
     val queueAutoplay by Settings.queueAutoplay.collectAsState()
     val liveTiles by Settings.liveTiles.collectAsState()
+    val autoQuality by Settings.autoQuality.collectAsState()
     val contentCountry by Settings.contentCountry.collectAsState()
     val contentLanguage by Settings.contentLanguage.collectAsState()
     val roundBar by Settings.roundButtonBar.collectAsState()
@@ -133,6 +134,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         Section("reprodução")
         SettingRow("qualidade no Wi-Fi", "${qualityWifi}p") { dialog = "wifi" }
         SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
+        SwitchRow(
+            "qualidade automática",
+            "Ajusta sozinha conforme a sua internet para não travar, sem passar das qualidades máximas acima",
+            autoQuality, Settings::setAutoQuality,
+        )
         SwitchRow("janela flutuante ao sair do app", "Ao apertar o botão de início com um vídeo tocando", autoPip, Settings::setAutoPip)
         BatteryRow()
 
@@ -189,8 +195,12 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         Section("histórico")
-        SwitchRow("pausar histórico", "Os vídeos assistidos deixam de ser registrados", pauseHistory, Settings::setPauseHistory)
+        SwitchRow("pausar histórico", "Os vídeos assistidos e as buscas deixam de ser registrados", pauseHistory, Settings::setPauseHistory)
         SettingRow("apagar histórico", "remove tudo do histórico") { confirmClear = true }
+        val searchCount = com.tubo.android.data.SearchHistory.items.collectAsState().value.size
+        SettingRow("apagar histórico de buscas", if (searchCount == 0) "nenhuma busca guardada" else "$searchCount busca(s) guardada(s) no celular") {
+            com.tubo.android.data.SearchHistory.clear()
+        }
 
         Section("dados")
         SettingRow("importar inscrições do YouTube", "Google Takeout (subscriptions.csv) ou lista colada") { importing = true }

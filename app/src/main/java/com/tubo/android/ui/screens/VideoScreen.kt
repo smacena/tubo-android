@@ -387,7 +387,14 @@ private fun VideoDetailsList(
             ) { dialog = "queue" }
             VideoAction.SPEED -> ActionTile(Icons.Filled.Speed, Format.speed(playerState.speed)) { dialog = "speed" }
             VideoAction.QUALITY -> if (playerState.availableHeights.isNotEmpty()) {
-                ActionTile(Icons.Filled.HighQuality, if (playerState.height > 0) "${playerState.height}p" else "auto") { dialog = "quality" }
+                ActionTile(
+                    Icons.Filled.HighQuality,
+                    when {
+                        playerState.autoQuality && playerState.height > 0 -> "auto ${playerState.height}p"
+                        playerState.autoQuality || playerState.height <= 0 -> "auto"
+                        else -> "${playerState.height}p"
+                    },
+                ) { dialog = "quality" }
             }
             VideoAction.SUBTITLES -> if (playerState.subtitles.isNotEmpty() || translation != null || connection.canTranslate()) {
                 ActionTile(
@@ -631,8 +638,9 @@ private fun VideoDetailsList(
         "speed" -> SpeedDialog(playerState.speed, onDismiss = { dialog = null }) { connection.setSpeed(it) }
         "quality" -> ChoiceDialog(
             title = "qualidade",
-            options = playerState.availableHeights.sortedDescending().map { "${it}p" to it },
-            selected = playerState.height,
+            options = listOf("automática (conforme a internet)" to com.tubo.android.player.AUTO_QUALITY) +
+                playerState.availableHeights.sortedDescending().map { "${it}p" to it },
+            selected = if (playerState.autoQuality) com.tubo.android.player.AUTO_QUALITY else playerState.height,
             onDismiss = { dialog = null },
         ) { onChangeQuality(it); dialog = null }
         "chapters" -> ChoiceDialog(

@@ -189,6 +189,11 @@ object Settings {
         runCatching { org.schabi.newpipe.extractor.NewPipe.setupLocalization(localization(), country()) }
     }
 
+    private val _autoQuality = MutableStateFlow(false)
+    /** Qualidade automática: ajusta conforme a internet, sem passar do máximo de Wi-Fi/dados. */
+    val autoQuality: StateFlow<Boolean> = _autoQuality.asStateFlow()
+    fun setAutoQuality(on: Boolean) { _autoQuality.value = on; prefs.edit().putBoolean("auto_quality", on).apply() }
+
     private val _liveTiles = MutableStateFlow(true)
     /** Blocos da biblioteca "viram" mostrando a miniatura do último vídeo. */
     val liveTiles: StateFlow<Boolean> = _liveTiles.asStateFlow()
@@ -261,6 +266,7 @@ object Settings {
         _translatedSubtitles.value = prefs.getBoolean("translated_subtitles", true)
         _castQuality.value = prefs.getInt("cast_quality", 2160)
         _liveTiles.value = prefs.getBoolean("live_tiles", true)
+        _autoQuality.value = prefs.getBoolean("auto_quality", false)
         _contentCountry.value = prefs.getString("content_country", "BR") ?: "BR"
         _contentLanguage.value = prefs.getString("content_language", "pt-BR") ?: "pt-BR"
         _roundButtonBar.value = prefs.getBoolean("round_button_bar", false)

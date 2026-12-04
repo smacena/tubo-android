@@ -32,10 +32,19 @@ object MediaResolver {
 
     class ResolveException(message: String) : Exception(message)
 
-    suspend fun resolve(info: StreamInfo, targetHeight: Int, audioOnly: Boolean = false): ResolvedMedia =
-        withContext(Dispatchers.IO) { resolveBlocking(info, targetHeight, audioOnly) }
+    /**
+     * [targetHeight] é o máximo (dos ajustes ou escolhido à mão). Com [auto], o player
+     * recebe todas as qualidades até esse máximo e escolhe sozinho conforme a internet.
+     */
+    suspend fun resolve(
+        info: StreamInfo,
+        targetHeight: Int,
+        audioOnly: Boolean = false,
+        auto: Boolean = com.tubo.android.data.Settings.autoQuality.value,
+    ): ResolvedMedia =
+        withContext(Dispatchers.IO) { resolveBlocking(info, targetHeight, audioOnly, auto) }
 
-    fun resolveBlocking(info: StreamInfo, targetHeight: Int, audioOnly: Boolean = false): ResolvedMedia {
+    fun resolveBlocking(info: StreamInfo, targetHeight: Int, audioOnly: Boolean = false, auto: Boolean = false): ResolvedMedia {
         val subtitles = pickSubtitles(info)
         if (audioOnly && info.streamType != StreamType.LIVE_STREAM && info.streamType != StreamType.AUDIO_LIVE_STREAM) {
             pickAudio(info.audioStreams.orEmpty())?.let { toPiece(it, info) }?.let { piece ->
@@ -44,7 +53,7 @@ object MediaResolver {
         }
         return when (info.streamType) {
             StreamType.LIVE_STREAM, StreamType.AUDIO_LIVE_STREAM -> resolveLive(info, subtitles)
-            else -> resolveVod(info, targetHeight, subtitles)
+            else -> resolveVod(info, targetHeight, subtitles, auto)
         }
     }
 
@@ -61,6 +70,7 @@ object MediaResolver {
         info: StreamInfo,
         targetHeight: Int,
         subtitles: List<MediaPiece.Subtitle>,
+        auto: Boolean = false,
     ): ResolvedMedia {
         val videoOnly = info.videoOnlyStreams.orEmpty()
             .filter { it.height in 1..MAX_HEIGHT && it.deliveryMethod != DeliveryMethod.TORRENT }
@@ -70,6 +80,17 @@ object MediaResolver {
 
         val heights = (videoOnly.map { it.height } + muxed.map { it.height })
             .filter { it > 0 }.distinct().sorted()
+
+        // 0) Automática: várias qualidades num manifesto só; o player adapta à internet
+        if (auto && videoOnly.isNotEmpty() && audio != null) {
+            val adaptive = runCatching { adaptiveVideo(videoOnly, targetHeight, info) }
+                .onFailure { Log.w("MediaResolver", "qualidade automática indisponível", it) }
+                .getOrNull()
+            val audioPiece = toPiece(audio, info)
+            if (adaptive != null && audioPiece != null) {
+                return ResolvedMedia(info.url, listOf(adaptive.first, audioPiece), subtitles, adaptive.second, heights, info.duration, auto = true)
+            }
+        }
 
         // 1) Vídeo sem áudio + áudio separado (o normal no YouTube)
         if (videoOnly.isNotEmpty() && audio != null) {
@@ -121,6 +142,50 @@ object MediaResolver {
                     .thenByDescending { it.bitrate },
             )
             .first()
+    }
+
+    /**
+     * Junta numa só "faixa" de vídeo uma versão de cada qualidade, até [maxHeight], do mesmo
+     * formato (o player só troca de qualidade dentro do mesmo formato). Devolve a peça e a
+     * maior altura; null se houver só uma qualidade.
+     */
+    private fun adaptiveVideo(streams: List<VideoStream>, maxHeight: Int, info: StreamInfo): Pair<MediaPiece.Dash, Int>? {
+        val top = pickVideo(streams, maxHeight)
+        val family = codecFamily(top.codec)
+        val chosen = streams
+            .filter { it.height <= top.height && codecFamily(it.codec) == family && it.format == top.format }
+            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl && it.itagItem != null }
+            .groupBy { it.height }
+            .map { (h, list) -> pickVideo(list, h) }
+            .sortedBy { it.height }
+        if (chosen.size < 2) return null
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val docs = chosen.map { s ->
+            val mpd = YoutubeProgressiveDashManifestCreator.fromProgressiveStreamingUrl(s.content, s.itagItem!!, info.duration)
+            factory.newDocumentBuilder().parse(mpd.byteInputStream())
+        }
+        val main = docs.last()
+        val set = main.getElementsByTagNameNS("*", "AdaptationSet").item(0) as org.w3c.dom.Element
+        docs.dropLast(1).forEach { doc ->
+            val reps = doc.getElementsByTagNameNS("*", "Representation")
+            for (i in 0 until reps.length) set.appendChild(main.importNode(reps.item(i), true))
+        }
+        // Ids únicos por qualidade
+        val all = main.getElementsByTagNameNS("*", "Representation")
+        for (i in 0 until all.length) (all.item(i) as org.w3c.dom.Element).setAttribute("id", "v$i")
+        val writer = java.io.StringWriter()
+        javax.xml.transform.TransformerFactory.newInstance().newTransformer()
+            .transform(javax.xml.transform.dom.DOMSource(main), javax.xml.transform.stream.StreamResult(writer))
+        val uri = chosen.last().content
+        return MediaPiece.Dash(uri, parse(uri, writer.toString())) to chosen.last().height
+    }
+
+    private fun codecFamily(codec: String?): String = when {
+        codec == null -> "?"
+        codec.startsWith("avc1") -> "avc1"
+        codec.startsWith("vp9") || codec.startsWith("vp09") -> "vp9"
+        codec.startsWith("av01") -> "av01"
+        else -> codec
     }
 
     private fun codecRank(codec: String?): Int = when {

@@ -21,6 +21,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenuItem
@@ -111,6 +114,7 @@ class SearchViewModel : ViewModel() {
         if (q.isEmpty()) return
         text = q
         submitted = q
+        com.tubo.android.data.SearchHistory.add(q)
         suggestionJob?.cancel()
         suggestions.clear()
     }
@@ -213,6 +217,8 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
     val vm: SearchViewModel = viewModel()
     val focus = LocalFocusManager.current
     var filter by rememberSaveable { mutableStateOf(SearchFilter.VIDEOS) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val history by com.tubo.android.data.SearchHistory.items.collectAsState()
     LaunchedEffect(vm.submitted, filter) { vm.ensureLoaded(filter) }
 
     fun doSubmit(query: String) {
@@ -243,7 +249,8 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
             ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                .onFocusChanged { searchFocused = it.isFocused },
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SearchFilter.entries.forEach { f ->
@@ -300,15 +307,48 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                 )
             }
 
+            // Buscas anteriores: todas com o campo vazio; as parecidas enquanto digita
+            val pastSearches = when {
+                !searchFocused -> emptyList()
+                vm.text.isBlank() -> history.take(15)
+                else -> remember(vm.text, history) { com.tubo.android.data.SearchHistory.matching(vm.text) }
+            }
             // Sugestões por cima dos resultados enquanto digita
-            if (vm.suggestions.isNotEmpty()) {
+            if (vm.suggestions.isNotEmpty() || pastSearches.isNotEmpty()) {
                 LazyColumn(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
-                    items(vm.suggestions) { s ->
+                    items(pastSearches, key = { "h|$it" }) { past ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { doSubmit(past) }.padding(start = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                past,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                            )
+                            IconButton(onClick = { com.tubo.android.data.SearchHistory.remove(past) }) {
+                                Icon(Icons.Filled.Close, contentDescription = "tirar do histórico", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (vm.text.isBlank() && pastSearches.isNotEmpty()) {
+                        item(key = "h|apagar") {
+                            Text(
+                                "apagar histórico de buscas",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.fillMaxWidth().clickable { com.tubo.android.data.SearchHistory.clear() }.padding(16.dp),
+                            )
+                        }
+                    }
+                    items(vm.suggestions.filterNot { s -> pastSearches.any { it.equals(s, ignoreCase = true) } }) { s ->
                         DropdownMenuItem(
                             text = { Text(s, color = MaterialTheme.colorScheme.onBackground) },
                             onClick = { doSubmit(s) },
