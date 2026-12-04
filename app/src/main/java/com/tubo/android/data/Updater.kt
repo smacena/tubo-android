@@ -171,6 +171,9 @@ object Updater {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
+            // Instala onde o app já está (memória interna ou cartão SD). O padrão "só memória
+            // interna" falha em aparelhos que puseram o app no cartão, como o Fire HD.
+            setInstallLocation(android.content.pm.PackageInfo.INSTALL_LOCATION_AUTO)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
