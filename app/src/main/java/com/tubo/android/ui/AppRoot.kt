@@ -161,9 +161,9 @@ fun AppRoot(
 
         val casting by com.tubo.android.cast.CastController.state.collectAsState()
         if (!immersive) {
-            com.tubo.android.ui.components.CastBar(onStop = { pos ->
-                // Continua no celular de onde a TV parou (pausado)
-                if (pos > 0 && playerState.mediaId != null) connection.seekTo(pos)
+            com.tubo.android.ui.components.CastBar(onStop = { url, pos ->
+                // Continua no celular de onde a TV parou (pausado), se for o mesmo vídeo
+                if (pos > 0 && playerState.mediaId == url) connection.seekTo(pos)
             })
         }
 

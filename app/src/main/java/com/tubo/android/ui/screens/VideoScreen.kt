@@ -222,6 +222,12 @@ fun VideoScreen(
         }
     }
 
+    // Fila: próximo (algum vídeo na fila além do atual) e anterior (vídeo de antes na fila)
+    val queue by com.tubo.android.data.Queue.items.collectAsState(initial = emptyList())
+    val back by com.tubo.android.player.QueueNav.back.collectAsState()
+    val hasNext = queue.any { it.url != playerState.mediaId }
+    val hasPrevious = back.isNotEmpty()
+
     // Tela cheia ou janela flutuante: só o vídeo
     if (fullscreen || inPip) {
         Box(Modifier.fillMaxSize()) {
@@ -231,6 +237,8 @@ fun VideoScreen(
                 onFullscreenToggle = if (inPip) null else onFullscreenChange,
                 fullscreen = fullscreen,
                 modifier = Modifier.fillMaxSize(),
+                hasNext = hasNext, hasPrevious = hasPrevious,
+                onNext = connection::queueNext, onPrevious = connection::queuePrevious,
             )
             TranslatedSubtitleOverlay(connection, small = inPip, modifier = Modifier.align(Alignment.BottomCenter))
         }
@@ -248,6 +256,8 @@ fun VideoScreen(
                 showControls = true,
                 onFullscreenToggle = onFullscreenChange,
                 modifier = Modifier.fillMaxSize(),
+                hasNext = hasNext, hasPrevious = hasPrevious,
+                onNext = connection::queueNext, onPrevious = connection::queuePrevious,
             )
             TranslatedSubtitleOverlay(connection, small = false, modifier = Modifier.align(Alignment.BottomCenter))
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart)) {

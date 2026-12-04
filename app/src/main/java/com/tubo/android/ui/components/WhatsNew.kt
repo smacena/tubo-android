@@ -32,6 +32,12 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Botões próximo e anterior no vídeo (também em tela cheia) e na barra de transmissão para a TV: andam pela fila. Aparecem quando há vídeo na fila para onde ir",
+        ),
+    ),
+    Release(
+        "0.1.44",
+        listOf(
             "Histórico de buscas: toque no campo de busca para ver e repetir as anteriores",
             "Qualidade automática: ajusta conforme a sua internet, sem passar das qualidades máximas (ajustes ou botão de qualidade do vídeo)",
         ),

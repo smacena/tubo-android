@@ -116,6 +116,8 @@ class PlayerConnection(context: Context) {
         currentChannel = details.channelUrl
         recoveries.remove(details.url)
         val c = _controller.value ?: return
+        // Abriu outro vídeo por conta própria: o "anterior" da fila recomeça
+        if (c.currentMediaItem?.mediaId != details.url) QueueNav.clear()
         val start = if (startPositionMs > 0 || details.isLive) startPositionMs
         else com.tubo.android.data.Library.resumePosition(details.url)
         _state.value = _state.value.copy(error = null)
@@ -124,6 +126,17 @@ class PlayerConnection(context: Context) {
         c.setPlaybackSpeed(Settings.speedFor(details.channelUrl) ?: 1f)
         c.prepare()
         c.play()
+    }
+
+    /** Botões próximo/anterior na tela do vídeo: andam pela fila. */
+    fun queueNext() = sendCommand(QueueNav.NEXT)
+    fun queuePrevious() = sendCommand(QueueNav.PREVIOUS)
+
+    private fun sendCommand(action: String) {
+        _controller.value?.sendCustomCommand(
+            androidx.media3.session.SessionCommand(action, android.os.Bundle.EMPTY),
+            android.os.Bundle.EMPTY,
+        )
     }
 
     /** Toca um download sem internet (quando não dá para buscar os detalhes do vídeo). */

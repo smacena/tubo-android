@@ -84,6 +84,32 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class Callback : MediaSession.Callback {
+        /** Libera os comandos próprios do app (próximo/anterior da fila). */
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(androidx.media3.session.SessionCommand(QueueNav.NEXT, android.os.Bundle.EMPTY))
+                .add(androidx.media3.session.SessionCommand(QueueNav.PREVIOUS, android.os.Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: androidx.media3.session.SessionCommand,
+            args: android.os.Bundle,
+        ): ListenableFuture<androidx.media3.session.SessionResult> {
+            when (customCommand.customAction) {
+                QueueNav.NEXT -> extras?.queueNext()
+                QueueNav.PREVIOUS -> extras?.queuePrevious()
+            }
+            return com.google.common.util.concurrent.Futures.immediateFuture(
+                androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS),
+            )
+        }
+
         /**
          * Itens chegam do app (ou de fones/relógio) só com o link do vídeo no mediaId.
          * Aqui garantimos que os streams foram escolhidos antes de entregar ao player.

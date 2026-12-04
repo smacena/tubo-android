@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Replay30
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tv
@@ -91,10 +93,15 @@ fun CastDialog(onDismiss: () -> Unit, onSelect: (CastController.Target) -> Unit)
 
 /** Barra de controle enquanto transmite (no rodapé, em qualquer tela). */
 @Composable
-fun CastBar(onStop: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun CastBar(onStop: (url: String, position: Long) -> Unit, modifier: Modifier = Modifier) {
     val state by CastController.state.collectAsState()
     val s = state ?: return
     val context = LocalContext.current
+    // Fila: próximo (outro vídeo na fila) e anterior (vídeo de antes)
+    val queue by com.tubo.android.data.Queue.items.collectAsState(initial = emptyList())
+    val back by com.tubo.android.player.QueueNav.back.collectAsState()
+    val hasNext = queue.any { it.url != s.videoUrl }
+    val hasPrevious = back.isNotEmpty()
     var dragging by remember { mutableStateOf<Float?>(null) }
     Column(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -110,6 +117,9 @@ fun CastBar(onStop: (Long) -> Unit, modifier: Modifier = Modifier) {
                     maxLines = 2,
                 )
             }
+            if (hasPrevious) IconButton(onClick = { CastController.queuePrevious(context) }) {
+                Icon(Icons.Filled.SkipPrevious, "vídeo anterior da fila", tint = MaterialTheme.colorScheme.onPrimary)
+            }
             IconButton(onClick = { CastController.seekBy(-30_000) }) {
                 Icon(Icons.Filled.Replay30, "voltar 30 segundos", tint = MaterialTheme.colorScheme.onPrimary)
             }
@@ -119,7 +129,10 @@ fun CastBar(onStop: (Long) -> Unit, modifier: Modifier = Modifier) {
             IconButton(onClick = { CastController.seekBy(30_000) }) {
                 Icon(Icons.Filled.Forward30, "avançar 30 segundos", tint = MaterialTheme.colorScheme.onPrimary)
             }
-            IconButton(onClick = { onStop(CastController.stop(context)) }) {
+            if (hasNext) IconButton(onClick = { CastController.queueNext(context) }) {
+                Icon(Icons.Filled.SkipNext, "próximo vídeo da fila", tint = MaterialTheme.colorScheme.onPrimary)
+            }
+            IconButton(onClick = { val url = s.videoUrl; onStop(url, CastController.stop(context)) }) {
                 Icon(Icons.Filled.Close, "parar transmissão", tint = MaterialTheme.colorScheme.onPrimary)
             }
         }

@@ -43,7 +43,41 @@ fun VideoSurface(
     onFullscreenToggle: ((Boolean) -> Unit)?,
     fullscreen: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Há vídeo na fila depois do atual / antes dele: mostra os botões próximo/anterior. */
+    hasNext: Boolean = false,
+    hasPrevious: Boolean = false,
+    onNext: () -> Unit = {},
+    onPrevious: () -> Unit = {},
 ) {
+    val nav = androidx.compose.runtime.rememberUpdatedState(QueueButtons(hasNext, hasPrevious, onNext, onPrevious))
+    // Os botões do player chamam "próximo/anterior": aqui eles andam pela fila
+    val wrapped = androidx.compose.runtime.remember(player) {
+        player?.let { p ->
+            object : androidx.media3.common.ForwardingPlayer(p) {
+                override fun seekToNext() = nav.value.onNext()
+                override fun seekToNextMediaItem() = nav.value.onNext()
+                override fun seekToPrevious() = nav.value.onPrevious()
+                override fun seekToPreviousMediaItem() = nav.value.onPrevious()
+                override fun hasNextMediaItem() = nav.value.hasNext
+                override fun hasPreviousMediaItem() = nav.value.hasPrevious
+                override fun isCommandAvailable(command: Int): Boolean = when (command) {
+                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> nav.value.hasNext
+                    Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> nav.value.hasPrevious
+                    else -> super.isCommandAvailable(command)
+                }
+                override fun getAvailableCommands(): Player.Commands {
+                    val b = super.getAvailableCommands().buildUpon()
+                        .removeAll(
+                            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                        )
+                    if (nav.value.hasNext) b.addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    if (nav.value.hasPrevious) b.addAll(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    return b.build()
+                }
+            }
+        }
+    }
     AndroidView(
         modifier = modifier.background(Color.Black),
         factory = { context ->
@@ -55,7 +89,10 @@ fun VideoSurface(
             }
         },
         update = { view ->
-            view.player = player
+            view.player = wrapped
+            // Próximo/anterior só aparecem quando há fila para onde ir
+            view.setShowNextButton(hasNext)
+            view.setShowPreviousButton(hasPrevious)
             view.useController = showControls
             // O ícone segue o estado real (a view é recriada ao entrar/sair da tela cheia)
             view.setFullscreenButtonState(fullscreen)
@@ -69,6 +106,8 @@ fun VideoSurface(
         onRelease = { it.player = null },
     )
 }
+
+private class QueueButtons(val hasNext: Boolean, val hasPrevious: Boolean, val onNext: () -> Unit, val onPrevious: () -> Unit)
 
 /** Barra pequena no rodapé enquanto algo toca e a pessoa navega por outras telas. */
 @Composable

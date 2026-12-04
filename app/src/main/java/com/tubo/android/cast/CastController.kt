@@ -500,6 +500,68 @@ object CastController {
         seekTo(target)
     }
 
+    // ---------- Fila na TV (próximo / anterior) ----------
+
+    private fun entryOf(d: VideoDetails) = com.tubo.android.player.QueueNav.Entry(
+        url = d.url, title = d.title, channelName = d.channelName, channelUrl = d.channelUrl,
+        thumbnail = d.thumbnail, durationSeconds = d.durationSeconds,
+    )
+
+    private suspend fun detailsOf(url: String): VideoDetails =
+        com.tubo.android.player.PlaybackRegistry.details(url)
+            ?: com.tubo.android.data.YouTubeRepository.video(url).also(com.tubo.android.player.PlaybackRegistry::putDetails)
+
+    /** Guarda até onde o vídeo foi visto na TV antes de trocar por outro. */
+    private fun saveRemoteProgress(s: RemoteState) {
+        if (s.durationMs > 0 && s.positionMs > 0) com.tubo.android.data.Library.saveProgressAsync(s.videoUrl, s.positionMs, s.durationMs)
+    }
+
+    /** Troca o vídeo da TV pelo de [url], na mesma TV, retomando de onde parou. */
+    private suspend fun switchTo(context: Context, url: String) {
+        val target = active ?: return
+        val details = detailsOf(url)
+        runCatching { castContext?.sessionManager?.currentCastSession?.remoteMediaClient?.unregisterCallback(castCallback) }
+        pollJob?.cancel()
+        val start = com.tubo.android.data.Library.resumePosition(url)
+        start(context, target, details, start)
+    }
+
+    /** Botão "próximo" da barra da TV: transmite o próximo da fila. */
+    fun queueNext(context: Context) {
+        val s = _state.value ?: return
+        scope.launch {
+            val next = runCatching { com.tubo.android.data.Queue.next(s.videoUrl) }.getOrNull() ?: return@launch
+            val leaving = castDetails?.takeIf { it.url == s.videoUrl }
+            val ok = runCatching { switchTo(context, next.url) }.isSuccess
+            if (!ok) return@launch
+            saveRemoteProgress(s)
+            leaving?.let { com.tubo.android.player.QueueNav.push(entryOf(it)) }
+            // O que saiu fica no "anterior"; sai da fila para o próximo não voltar nele
+            runCatching { com.tubo.android.data.Queue.remove(s.videoUrl) }
+        }
+    }
+
+    /** Botão "anterior" da barra da TV: volta ao vídeo de antes; o atual volta para o começo da fila. */
+    fun queuePrevious(context: Context) {
+        val s = _state.value ?: return
+        scope.launch {
+            val prev = com.tubo.android.player.QueueNav.pop() ?: return@launch
+            saveRemoteProgress(s)
+            castDetails?.takeIf { it.url == s.videoUrl }?.let { cur ->
+                runCatching {
+                    com.tubo.android.data.Queue.addFirst(
+                        com.tubo.android.data.VideoItem(
+                            url = cur.url, title = cur.title, thumbnail = cur.thumbnail, channelName = cur.channelName,
+                            channelUrl = cur.channelUrl, durationSeconds = cur.durationSeconds, viewCount = -1,
+                            uploadedText = null, isLive = false, isShort = false,
+                        ),
+                    )
+                }
+            }
+            runCatching { switchTo(context, prev.url) }
+        }
+    }
+
     /** Para a transmissão; devolve a última posição (para continuar no celular). */
     fun stop(context: Context): Long {
         val last = _state.value?.positionMs ?: 0

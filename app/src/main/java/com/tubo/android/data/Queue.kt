@@ -31,6 +31,17 @@ object Queue {
         return list.size
     }
 
+    /** Põe no começo da fila (ex.: o vídeo que estava tocando, ao voltar para o anterior). */
+    suspend fun addFirst(video: VideoItem) {
+        val rest = dao.all().filterNot { it.url == video.url }
+        val first = QueueEntry(
+            url = video.url, title = video.title, thumbnail = video.thumbnail,
+            channelName = video.channelName, channelUrl = video.channelUrl,
+            durationSeconds = video.durationSeconds, position = 0, addedAt = System.currentTimeMillis(),
+        )
+        dao.upsertAll(listOf(first) + rest.mapIndexed { k, e -> e.copy(position = k + 1) })
+    }
+
     suspend fun remove(url: String) = dao.delete(url)
 
     suspend fun clear() = dao.clear()

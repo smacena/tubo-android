@@ -103,26 +103,79 @@ class PlaybackExtras(
         return true
     }
 
+    /** Vídeo que está tocando agora, para guardar no "anterior". */
+    private fun currentEntry(): QueueNav.Entry? {
+        val item = player.currentMediaItem ?: return null
+        val details = PlaybackRegistry.details(item.mediaId)
+        return QueueNav.Entry(
+            url = item.mediaId,
+            title = item.mediaMetadata.title?.toString() ?: details?.title ?: "",
+            channelName = item.mediaMetadata.artist?.toString() ?: details?.channelName,
+            channelUrl = details?.channelUrl,
+            thumbnail = item.mediaMetadata.artworkUri?.toString() ?: details?.thumbnail,
+            durationSeconds = details?.durationSeconds ?: (player.duration / 1000).coerceAtLeast(0),
+        )
+    }
+
+    /** Troca o vídeo do player por outro (da fila ou o anterior), retomando de onde parou. */
+    private suspend fun playEntry(url: String, title: String, channelName: String?, channelUrl: String?, thumbnail: String?) {
+        PlaybackRegistry.ensureResolved(url)
+        val start = com.tubo.android.data.Library.resumePosition(url)
+        val item = androidx.media3.common.MediaItem.Builder()
+            .setMediaId(url)
+            .setUri(PlaybackRegistry.resolved(url)!!.pieces.first().uri)
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(title).setArtist(channelName)
+                    .setArtworkUri(thumbnail?.let(android.net.Uri::parse)).setIsPlayable(true).build(),
+            )
+            .build()
+        PlayerModes.setAutoAdvanced(url)
+        player.setMediaItem(item, start)
+        player.setPlaybackSpeed(com.tubo.android.data.Settings.speedFor(channelUrl) ?: 1f)
+        player.prepare()
+        player.play()
+    }
+
+    /** Botão "próximo" na tela do vídeo: só a fila (não avança no tempo). */
+    fun queueNext() {
+        scope.launch { playNextInQueue(player.currentMediaItem?.mediaId) }
+    }
+
+    /**
+     * Botão "anterior" na tela do vídeo: volta ao vídeo de antes na fila. O atual volta
+     * para o começo da fila, para o "próximo" trazê-lo de novo.
+     */
+    fun queuePrevious() {
+        scope.launch {
+            val prev = QueueNav.pop() ?: return@launch
+            currentEntry()?.let { cur ->
+                runCatching {
+                    com.tubo.android.data.Queue.addFirst(
+                        com.tubo.android.data.VideoItem(
+                            url = cur.url, title = cur.title, thumbnail = cur.thumbnail, channelName = cur.channelName,
+                            channelUrl = cur.channelUrl, durationSeconds = cur.durationSeconds, viewCount = -1,
+                            uploadedText = null, isLive = false, isShort = false,
+                        ),
+                    )
+                }
+            }
+            saveProgress()
+            runCatching { playEntry(prev.url, prev.title, prev.channelName, prev.channelUrl, prev.thumbnail) }
+        }
+    }
+
     /** Toca o próximo da fila; false se a fila estiver vazia ou não der para tocar. */
     private suspend fun playNextInQueue(currentUrl: String?): Boolean {
         val next = runCatching { com.tubo.android.data.Queue.next(currentUrl) }.getOrNull() ?: return false
+        val leaving = currentEntry()
         return runCatching {
-            PlaybackRegistry.ensureResolved(next.url)
-            val start = com.tubo.android.data.Library.resumePosition(next.url)
-            val item = androidx.media3.common.MediaItem.Builder()
-                .setMediaId(next.url)
-                .setUri(PlaybackRegistry.resolved(next.url)!!.pieces.first().uri)
-                .setMediaMetadata(
-                    androidx.media3.common.MediaMetadata.Builder()
-                        .setTitle(next.title).setArtist(next.channelName)
-                        .setArtworkUri(next.thumbnail?.let(android.net.Uri::parse)).setIsPlayable(true).build(),
-                )
-                .build()
-            PlayerModes.setAutoAdvanced(next.url)
-            player.setMediaItem(item, start)
-            player.setPlaybackSpeed(com.tubo.android.data.Settings.speedFor(next.channelUrl) ?: 1f)
-            player.prepare()
-            player.play()
+            saveProgress()
+            playEntry(next.url, next.title, next.channelName, next.channelUrl, next.thumbnail)
+            // O que estava tocando vira o "anterior"
+            leaving?.takeIf { it.url != next.url }?.let(QueueNav::push)
+            // ...e sai da fila, para o "próximo" seguinte não voltar nele
+            if (currentUrl != null && currentUrl != next.url) runCatching { com.tubo.android.data.Queue.remove(currentUrl) }
             with(com.tubo.android.data.Queue) { com.tubo.android.data.Library.recordHistory(next.toVideoItem()) }
             true
         }.getOrElse {
