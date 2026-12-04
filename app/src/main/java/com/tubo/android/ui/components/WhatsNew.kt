@@ -31,6 +31,10 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
+        listOf("Melhorias de performance"),
+    ),
+    Release(
+        "0.1.45",
         listOf(
             "Botões próximo e anterior no vídeo (também em tela cheia) e na barra de transmissão para a TV: andam pela fila. Aparecem quando há vídeo na fila para onde ir",
         ),

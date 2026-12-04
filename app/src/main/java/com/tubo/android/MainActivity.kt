@@ -252,7 +252,9 @@ class MainActivity : ComponentActivity(), ActivityActions {
             return
         }
         if (on) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // Vídeo em pé (Shorts, vídeo gravado no celular): tela cheia em pé; senão, deitada
+            requestedOrientation = if (isVerticalVideo()) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             applyFullscreen(true)
         } else {
             applyFullscreen(false)
@@ -264,6 +266,13 @@ class MainActivity : ComponentActivity(), ActivityActions {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
+    }
+
+    /** O vídeo que está tocando é mais alto que largo. */
+    private fun isVerticalVideo(): Boolean {
+        val size = connection.controller.value?.videoSize ?: return false
+        if (size.width <= 0 || size.height <= 0) return false
+        return size.width * size.pixelWidthHeightRatio < size.height
     }
 
     private fun applyFullscreen(on: Boolean) {
