@@ -33,3 +33,8 @@ Estas regras valem para qualquer sessão que trabalhe neste repositório.
 ## Comunicação
 - Responder em português, de forma simples (o dono não é programador).
 - Avisar quando terminar.
+
+## Lista de pendências (pedidas pelo dono, ainda não feitas)
+- Respostas dos comentários: tocar em "N respostas" abre as respostas embaixo do comentário
+  (recuadas), com "mais respostas" para carregar o resto e tocar de novo para fechar.
+  Aguardando o dono juntar outros pedidos para sair numa versão só.
