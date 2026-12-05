@@ -1,0 +1,75 @@
+name: Gerar pacote Linux
+
+# Só a branch "linux" gera o pacote do Ubuntu. O Android (branch main) tem seu próprio
+# trabalho em build.yml, com versões "v0.1.N"; as do Linux são "linux-v0.1.N".
+on:
+  push:
+    branches: [linux]
+  workflow_dispatch:
+
+permissions:
+  contents: write # para publicar o pacote em "Releases"
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Ubuntu 22.04: as dependências do .deb saem com os nomes certos para essa versão
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ferramentas do pacote
+        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg-dev
+
+      - name: Gerar .deb
+        run: ./gradlew -p desktop --no-configuration-cache packageDeb
+
+      - name: Acrescentar vlc e ffmpeg às dependências
+        run: |
+          mkdir -p dist
+          deb="$(ls desktop/build/compose/binaries/main/deb/*.deb | head -n1)"
+          desktop/packaging/fix-deb.sh "$deb"
+          cp "$deb" "dist/tubo_0.1.${{ github.run_number }}_amd64.deb"
+          dpkg-deb -f dist/*.deb Depends Recommends
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tubo-linux-0.1.${{ github.run_number }}
+          path: dist/*.deb
+
+      # "make_latest: false" é essencial: o app do Android usa a versão "mais recente" do
+      # repositório para se atualizar, e um pacote do Linux não pode tomar esse lugar.
+      - name: Publicar versão
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: linux-v0.1.${{ github.run_number }}
+          name: Tubo Linux 0.1.${{ github.run_number }}
+          files: dist/*.deb
+          generate_release_notes: true
+          make_latest: false
+
+      - name: Publicar pacote no repositório público
+        env:
+          VERSOES_TOKEN: ${{ secrets.TUBO_VERSOES_TOKEN }}
+        if: github.event_name != 'pull_request' && env.VERSOES_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: smacena/tubo-versoes
+          token: ${{ secrets.TUBO_VERSOES_TOKEN }}
+          tag_name: linux-v0.1.${{ github.run_number }}
+          name: Tubo Linux 0.1.${{ github.run_number }}
+          files: dist/*.deb
+          body: Versão 0.1.${{ github.run_number }} do Tubo para Linux (Ubuntu 22.04). O app se atualiza sozinho.
+          make_latest: false
