@@ -34,5 +34,17 @@ Estas regras valem para qualquer sessão que trabalhe neste repositório.
 - Responder em português, de forma simples (o dono não é programador).
 - Avisar quando terminar.
 
+## Versão Linux (branch `linux`)
+- A versão para Ubuntu 22.04 fica na branch `linux`, separada do Android. Mexer nela não
+  gera versão do Android (o CI só roda na `main`).
+- **Prioridade é sempre o Android.** Todo pedido de mudança vale primeiro para o Android
+  (branch `main`). Para o Linux, só anotar na fila abaixo; aplicar na `linux` somente
+  quando o dono pedir.
+- A primeira versão do Linux só sai **completa**: tudo o que o Tubo tem no Android na hora
+  de começar, sem entregar por partes (o dono não quer testar versão por versão).
+
+### Fila do Linux (mudanças do Android a levar para a `linux`)
+- (vazia)
+
 ## Lista de pendências (pedidas pelo dono, ainda não feitas)
 - (nenhuma)
