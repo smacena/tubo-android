@@ -158,6 +158,47 @@ class VideoViewModel(private val url: String) : ViewModel() {
     var offline by mutableStateOf<com.tubo.android.data.db.Download?>(null)
         private set
 
+    /** Respostas abertas de cada comentário (pela posição na lista). */
+    class Replies {
+        val items = mutableStateListOf<Comment>()
+        var next by mutableStateOf<Page?>(null)
+        var open by mutableStateOf(true)
+        var loading by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+        var started = false
+    }
+
+    val replies = androidx.compose.runtime.mutableStateMapOf<Int, Replies>()
+
+    /** Toque em "N respostas": abre (carregando na primeira vez) ou fecha. */
+    fun toggleReplies(index: Int) {
+        val r = replies[index]
+        if (r != null && r.started) { r.open = !r.open; return }
+        loadReplies(index)
+    }
+
+    /** Carrega a primeira página de respostas ou a seguinte ("mais respostas"). */
+    fun loadReplies(index: Int) {
+        val comment = comments.getOrNull(index) ?: return
+        val handle = commentsHandle ?: return
+        val r = replies.getOrPut(index) { Replies() }
+        val page = if (r.started) r.next else comment.replies
+        if (page == null || r.loading) return
+        r.loading = true
+        r.error = null
+        r.open = true
+        viewModelScope.launch {
+            runCatching { YouTubeRepository.commentReplies(handle, page) }
+                .onSuccess {
+                    r.started = true
+                    r.items.addAll(it.items)
+                    r.next = it.next
+                }
+                .onFailure { r.error = it.friendlyMessage() }
+            r.loading = false
+        }
+    }
+
     fun loadComments() {
         if (commentsStarted && commentsNext == null && commentsError == null) return
         if (commentsLoading) return
@@ -619,7 +660,12 @@ private fun VideoDetailsList(
                     vm.comments.isEmpty() && vm.commentsError != null -> item {
                         ErrorMessage(vm.commentsError!!, onRetry = vm::loadComments)
                     }
-                    else -> items(vm.comments.size) { i -> CommentRow(vm.comments[i]) }
+                    else -> items(vm.comments.size) { i ->
+                        Column {
+                            CommentRow(vm.comments[i], onReplies = { vm.toggleReplies(i) })
+                            vm.replies[i]?.let { r -> RepliesBlock(r, onMore = { vm.loadReplies(i) }) }
+                        }
+                    }
                 }
                 if (vm.commentsLoading) {
                     item {
@@ -849,14 +895,40 @@ private fun InfoLine(text: String) {
 }
 
 @Composable
-private fun CommentRow(comment: Comment) {
+private fun RepliesBlock(r: VideoViewModel.Replies, onMore: () -> Unit) {
+    if (!r.open) return
+    // Respostas recuadas embaixo do comentário
+    Column(Modifier.padding(start = 48.dp)) {
+        r.items.forEach { CommentRow(it, reply = true) }
+        when {
+            r.loading -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                com.tubo.android.ui.components.MetroProgress()
+            }
+            r.error != null -> Text(
+                "${r.error} · tocar para tentar de novo",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onMore).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            r.next != null -> Text(
+                "mais respostas",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onMore).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(comment: Comment, reply: Boolean = false, onReplies: () -> Unit = {}) {
     val text = remember(comment.text) { AnnotatedString.fromHtml(comment.text) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (reply) 6.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AsyncImage(
             model = comment.authorAvatar,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+            modifier = Modifier.size(if (reply) 28.dp else 36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -865,12 +937,19 @@ private fun CommentRow(comment: Comment) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(top = 2.dp))
-            val extra = Format.joinDot(
-                if (comment.likes > 0) "👍 ${Format.compact(comment.likes.toLong())}" else null,
-                if (comment.replyCount > 0) "${comment.replyCount} respostas" else null,
-            )
-            if (extra.isNotEmpty()) {
-                Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (comment.likes > 0) {
+                    Text("👍 ${Format.compact(comment.likes.toLong())}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                // Toque abre/fecha as respostas
+                if (!reply && comment.replyCount > 0 && comment.replies != null) {
+                    Text(
+                        if (comment.replyCount == 1) "1 resposta" else "${comment.replyCount} respostas",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable(onClick = onReplies).padding(start = if (comment.likes > 0) 16.dp else 0.dp, top = 4.dp, bottom = 4.dp, end = 8.dp),
+                    )
+                }
             }
         }
     }

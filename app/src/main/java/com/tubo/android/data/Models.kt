@@ -57,6 +57,8 @@ data class Comment(
     val whenText: String?,
     val pinned: Boolean,
     val replyCount: Int,
+    /** Onde buscar as respostas (null quando não há). */
+    val replies: Page? = null,
 )
 
 data class Chapter(val title: String, val startSeconds: Int)

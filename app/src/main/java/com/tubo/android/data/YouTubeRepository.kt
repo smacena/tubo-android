@@ -115,6 +115,12 @@ object YouTubeRepository {
         ItemsPage(result.items.map(::toComment), result.nextPage)
     }
 
+    /** Respostas de um comentário (uma página por vez). */
+    suspend fun commentReplies(handle: CommentsHandle, page: Page): ItemsPage<Comment> = io {
+        val result = CommentsInfo.getMoreItems(yt, handle.info, page)
+        ItemsPage(result.items.map(::toComment), result.nextPage)
+    }
+
     // ---------- Canal ----------
 
     suspend fun channel(url: String): ChannelDetails = io {
@@ -277,6 +283,7 @@ object YouTubeRepository {
         whenText = item.textualUploadDate,
         pinned = item.isPinned,
         replyCount = item.replyCount,
+        replies = item.replies,
     )
 
     /** Escolhe a imagem: a maior (ou uma pequena, para avatares). */
