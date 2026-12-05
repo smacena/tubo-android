@@ -43,6 +43,12 @@ Estas regras valem para qualquer sessão que trabalhe neste repositório.
 - A primeira versão do Linux só sai **completa**: tudo o que o Tubo tem no Android na hora
   de começar, sem entregar por partes (o dono não quer testar versão por versão).
 
+- Instalação: pacote `.deb` para Ubuntu 22.04, gerado pelo GitHub e publicado na área de
+  versões, separado das do Android.
+- O que não existe no computador ganha o equivalente do Linux (ex.: janelinha flutuante no
+  lugar do picture-in-picture, teclas de mídia no lugar dos botões do fone). Fica de fora o
+  que não faz sentido lá (dica de bateria por marca) e o envio para o Lumia (dono dispensou).
+
 ### Fila do Linux (mudanças do Android a levar para a `linux`)
 - (vazia)
 
