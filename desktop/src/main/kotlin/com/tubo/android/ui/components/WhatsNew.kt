@@ -32,6 +32,13 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Tela cheia refeita: abre numa janela própria sem borda e sai sempre pelo botão, pelo F11 ou pelo Esc",
+            "Vídeo mais leve para o computador (menos processador e memória)",
+        ),
+    ),
+    Release(
+        "0.1.2",
+        listOf(
             "Tela cheia: o F11 agora entra e sai sempre, e o duplo clique no vídeo não abre mais a tela cheia",
             "Ajustes só com o que faz sentido no computador: uma única qualidade (sem Wi-Fi/dados móveis) e sem chave do GitHub",
             "Botão direito do mouse abre o menu dos vídeos e dos canais",

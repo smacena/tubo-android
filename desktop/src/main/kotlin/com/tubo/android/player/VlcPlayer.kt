@@ -65,6 +65,7 @@ class VlcPlayer {
     val volume: StateFlow<Int> = _volume.asStateFlow()
 
     @Volatile private var pixels = ByteArray(0)
+    @Volatile private var lastFrameAt = 0L
 
     /** Tamanho real do vídeo (o VLC às vezes entrega o quadro com linhas a mais no final). */
     @Volatile private var realDim: java.awt.Dimension? = null
@@ -83,8 +84,8 @@ class VlcPlayer {
             factory.videoSurfaces().newVideoSurface(
                 object : BufferFormatCallback {
                     override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
-                        // Quadros acima de Full HD são reduzidos (menos cópia de memória por quadro)
-                        val scale = minOf(1f, 1920f / sourceWidth, 1080f / sourceHeight)
+                        // Quadros acima de 720p são reduzidos: menos cópia de memória por quadro (a tela não precisa de mais)
+                        val scale = minOf(1f, 1280f / sourceWidth, 720f / sourceHeight)
                         val w = ((sourceWidth * scale).toInt() and 1.inv()).coerceAtLeast(2)
                         val h = ((sourceHeight * scale).toInt() and 1.inv()).coerceAtLeast(2)
                         return RV32BufferFormat(w, h)
@@ -96,6 +97,10 @@ class VlcPlayer {
                     override fun lock(mediaPlayer: MediaPlayer) {}
                     override fun unlock(mediaPlayer: MediaPlayer) {}
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<out ByteBuffer>, bufferFormat: BufferFormat, displayWidth: Int, displayHeight: Int) {
+                        // No máximo uns 30 quadros por segundo na tela (poupa processador e memória)
+                        val now = System.nanoTime()
+                        if (now - lastFrameAt < 30_000_000L) return
+                        lastFrameAt = now
                         val w = bufferFormat.width
                         val h = bufferFormat.height
                         val size = w * h * 4

@@ -269,8 +269,13 @@ fun VideoScreen(
     val hasNext = queue.any { it.url != playerState.mediaId }
     val hasPrevious = back.isNotEmpty()
 
-    // Tela cheia ou janela flutuante: só o vídeo
-    if (fullscreen || inPip) {
+    // Tela cheia: o vídeo fica numa janela própria (FullscreenVideo); aqui só fundo preto
+    if (fullscreen) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+        return
+    }
+    // Janela flutuante: só o vídeo
+    if (inPip) {
         Box(Modifier.fillMaxSize()) {
             VideoSurface(
                 player = controller,
@@ -775,6 +780,27 @@ private fun VideoDetailsList(
         ) {
             connection.selectSubtitle(it); dialog = null
         }
+    }
+}
+
+/** Conteúdo da janela de tela cheia: só o vídeo, com os controles e a legenda. */
+@Composable
+fun FullscreenVideo(connection: PlayerConnection, onExit: () -> Unit) {
+    val controller by connection.controller.collectAsState()
+    val playerState by connection.state.collectAsState()
+    val queue by com.tubo.android.data.Queue.items.collectAsState(initial = emptyList())
+    val back by com.tubo.android.player.QueueNav.back.collectAsState()
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+        VideoSurface(
+            player = controller,
+            showControls = true,
+            onFullscreenToggle = { onExit() },
+            fullscreen = true,
+            modifier = Modifier.fillMaxSize(),
+            hasNext = queue.any { it.url != playerState.mediaId }, hasPrevious = back.isNotEmpty(),
+            onNext = connection::queueNext, onPrevious = connection::queuePrevious,
+        )
+        TranslatedSubtitleOverlay(connection, small = false, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

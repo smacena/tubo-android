@@ -42,7 +42,6 @@ import androidx.compose.ui.res.useResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import coil3.ImageLoader
@@ -116,28 +115,10 @@ fun main(args: Array<String>) {
         var visible by remember { mutableStateOf(true) }
         var pip by remember { mutableStateOf(false) }
         var skipPipOnce by remember { mutableStateOf(false) }
-        var beforeFullscreen by remember { mutableStateOf(WindowPlacement.Floating) }
-        val fullscreen = windowState.placement == WindowPlacement.Fullscreen
-
-        fun setFullscreen(on: Boolean) {
-            if (on == (windowState.placement == WindowPlacement.Fullscreen)) return
-            if (on) {
-                beforeFullscreen = windowState.placement.takeIf { it != WindowPlacement.Fullscreen } ?: WindowPlacement.Floating
-                windowState.placement = WindowPlacement.Fullscreen
-            } else {
-                windowState.placement = beforeFullscreen
-                // Alguns gerenciadores de janela demoram ou ignoram a saída: tenta de novo
-                scope.launch {
-                    delay(400)
-                    if (windowState.placement == WindowPlacement.Fullscreen) {
-                        windowState.placement = WindowPlacement.Maximized
-                        delay(200)
-                        windowState.placement = WindowPlacement.Floating
-                    }
-                }
-            }
-        }
-        fun toggleFullscreen() = setFullscreen(windowState.placement != WindowPlacement.Fullscreen)
+        // Tela cheia: janela própria sem borda, do tamanho da tela (sair é só fechar essa janela)
+        var fullscreen by remember { mutableStateOf(false) }
+        fun setFullscreen(on: Boolean) { fullscreen = on }
+        fun toggleFullscreen() { fullscreen = !fullscreen }
         fun restoreFromPip() { pip = false; windowState.isMinimized = false; visible = true }
         fun quit() { runCatching { connection.release() }; com.tubo.android.platform.Mpris.stop(); exitApplication() }
         val actions = remember {
@@ -192,7 +173,6 @@ fun main(args: Array<String>) {
                 e.isAltPressed && e.key == Key.DirectionLeft -> BackDispatcher.dispatch()
                 e.key == Key.F11 -> { toggleFullscreen(); true }
                 !onVideo -> false
-                e.key == Key.F -> { toggleFullscreen(); true }
                 e.key == Key.Spacebar || e.key == Key.K -> { connection.togglePlay(); true }
                 e.key == Key.DirectionLeft -> { connection.skip(-5_000); true }
                 e.key == Key.DirectionRight -> { connection.skip(5_000); true }
@@ -269,6 +249,26 @@ fun main(args: Array<String>) {
                         text = { Text("O Tubo usa o VLC para tocar os vídeos. Instale com:\n\nsudo apt install vlc\n\ne abra o Tubo de novo.") },
                         confirmButton = { TextButton(onClick = ::quit) { Text("fechar") } },
                     )
+                }
+            }
+        }
+
+        if (fullscreen) {
+            val bounds = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds }
+            Window(
+                onCloseRequest = { fullscreen = false },
+                state = rememberWindowState(
+                    position = androidx.compose.ui.window.WindowPosition(bounds.x.dp, bounds.y.dp),
+                    size = androidx.compose.ui.unit.DpSize(bounds.width.dp, bounds.height.dp),
+                ),
+                undecorated = true,
+                resizable = false,
+                title = playerState.title?.let { "$it · Tubo" } ?: "Tubo",
+                icon = icon,
+                onKeyEvent = ::onKey,
+            ) {
+                TuboTheme(dark = dark, accent = Color(accent)) {
+                    com.tubo.android.ui.screens.FullscreenVideo(connection) { fullscreen = false }
                 }
             }
         }
