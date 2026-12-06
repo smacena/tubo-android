@@ -31,6 +31,23 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
+        listOf("Áudio estourado/diferente do navegador em quase todos os vídeos: agora usa sempre a faixa AAC em vez da Opus (o VLC tinha bugs conhecidos com o Opus do YouTube)"),
+    ),
+    Release(
+        "0.1.14",
+        listOf(
+            "Controles de tocar/pausar, avançar e voltar agora ficam centralizados no vídeo; botões de próximo/anterior ao lado",
+            "Barra de tempo e os números da duração não ficam mais colados na borda da tela cheia",
+            "Botão para trocar a faixa de áudio (dublagem) quando o vídeo tiver mais de uma",
+            "Botão para voltar direto ao menu principal, ao lado da seta de voltar",
+            "Todos os botões abaixo do vídeo aparecem de uma vez (antes alguns ficavam escondidos)",
+            "Vídeo com áudio mudo: o Tubo detecta e tenta de novo com outra faixa de áudio",
+            "Corrigido: trocar a qualidade com o vídeo pausado travava \"carregando\" para sempre",
+            "Vídeo só para membros do canal: mensagem clara, sem \"tentar de novo\"",
+        ),
+    ),
+    Release(
+        "0.1.13",
         listOf("Vídeo indisponível no seu país: o Tubo descobre onde ele está liberado e tenta abrir sozinho, sem mudar os Ajustes"),
     ),
     Release(

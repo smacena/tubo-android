@@ -170,9 +170,9 @@ object MediaResolver {
         val track = chosen.ifEmpty {
             usable.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty { usable }
         }
-        if (videoUrl in AudioChoice.preferAac) {
-            track.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }?.let { return it }
-        }
+        // O VLC tem bugs conhecidos ao decodificar o áudio Opus/WebM do YouTube (volume/ganho errado).
+        // No computador prefere sempre o AAC/M4A; só usa o Opus quando o vídeo não tiver AAC.
+        track.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }?.let { return it }
         return track.maxBy { it.averageBitrate }
     }
 
