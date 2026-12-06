@@ -350,7 +350,11 @@ fun VideoScreen(
             )
         }
     }
-    if (wide && details != null) RelatedPane(details, onOpenItem, Modifier.weight(0.38f).fillMaxHeight())
+    // O espaço dos relacionados já fica reservado enquanto carrega: o vídeo não abre "expandido" e depois encolhe
+    if (wide) {
+        if (details != null) RelatedPane(details, onOpenItem, Modifier.weight(0.38f).fillMaxHeight())
+        else Box(Modifier.weight(0.38f).fillMaxHeight())
+    }
     }
     }
 }
