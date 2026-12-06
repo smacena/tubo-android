@@ -8,6 +8,7 @@ import com.tubo.android.ui.components.turnstileLayer
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,7 +104,7 @@ fun AppRoot(
             .background(if (immersive) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background)
             .then(if (immersive) Modifier else Modifier.safeDrawingPadding()),
     ) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).clipToBounds()) {
             // Transição Metro ("turnstile"): a tela gira pela borda esquerda
             AnimatedContent(
                 targetState = entry,

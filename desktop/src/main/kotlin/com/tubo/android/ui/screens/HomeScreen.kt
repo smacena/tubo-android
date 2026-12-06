@@ -1,6 +1,7 @@
 package com.tubo.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
@@ -201,6 +202,8 @@ fun HomeScreen(
         )
         // Todas as abas ficam montadas: arrastar não monta nenhuma no meio da animação
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = pages.size - 1) { page ->
+            // Recorta cada aba: os blocos que giram (3D) não podem aparecer em cima da aba vizinha
+            Box(Modifier.fillMaxSize().clipToBounds()) {
             when (pages[page]) {
                 "novidades" -> FeedPage(onOpenItem)
                 "estreias" -> PremieresPage()
@@ -208,6 +211,7 @@ fun HomeScreen(
                 "inscrições" -> SubscriptionsPage(onOpenItem)
                 "biblioteca" -> LibraryPage(onOpen)
                 else -> SearchPage(onOpenItem, onOpenLink)
+            }
             }
         }
     }

@@ -32,6 +32,12 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Corrigido o bloco da biblioteca que girando aparecia por cima da aba busca e o artefato que subia pela esquerda ao trocar de tela",
+        ),
+    ),
+    Release(
+        "0.1.4",
+        listOf(
             "Histórico de buscas e sugestões: clicar numa linha agora faz a busca",
             "Seta de voltar do vídeo com fundo escuro, para aparecer também sobre vídeos claros",
         ),
