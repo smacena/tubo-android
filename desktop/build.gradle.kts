@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
     id("org.jetbrains.compose") version "1.13.0"
     id("com.google.devtools.ksp") version "2.3.14"
+    id("com.gradleup.shadow") version "9.0.0"
 }
 
 // Versão: no GitHub Actions usa o número da execução da versão Linux
@@ -32,7 +33,17 @@ kotlin {
     }
 }
 
+val castOnly: Configuration by configurations.creating { isTransitive = false }
+val castShadow = tasks.register<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("castShadow") {
+    archiveBaseName.set("cast-shaded")
+    archiveClassifier.set("")
+    configurations = listOf(castOnly)
+    relocate("com.google.protobuf", "tubo.shaded.protobuf")
+}
+
 dependencies {
+    castOnly("su.litvak.chromecast:api-v2:0.11.3")
+    castOnly("com.google.protobuf:protobuf-java:2.6.0")
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
@@ -47,7 +58,11 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("uk.co.caprica:vlcj:4.12.1")
     implementation("org.json:json:20260814")
-    implementation("su.litvak.chromecast:api-v2:0.11.3")
+    // Chromecast: a biblioteca usa protobuf 2.6 e o extrator do YouTube usa protobuf 4 (as duas têm as mesmas
+    // classes e uma quebra a outra). Aqui a 2.6 vai para um pacote próprio (castShadow) e não conflita mais.
+    implementation(files(castShadow.flatMap { it.archiveFile }))
+    implementation("org.jmdns:jmdns:3.5.5")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.17.2")
     implementation("com.github.hypfvieh:dbus-java-core:5.1.0")
     implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.1.0")
 }
