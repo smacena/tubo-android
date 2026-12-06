@@ -32,6 +32,13 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Histórico de buscas: a lista não some mais ao clicar (clicar na busca, no X e em apagar histórico)",
+            "Erros agora mostram o motivo e ficam gravados no arquivo de registro, junto com cliques, teclas e tela cheia, para achar os defeitos",
+        ),
+    ),
+    Release(
+        "0.1.6",
+        listOf(
             "Tela cheia agora usa a própria janela (a barra de título não some mais)",
             "Controles da tela cheia mais acima, para o pé do monitor não cortar",
             "Clique duplo ao abrir um vídeo não ativa mais a tela cheia sem querer",

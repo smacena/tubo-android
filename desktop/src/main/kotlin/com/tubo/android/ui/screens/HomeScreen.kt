@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -223,6 +224,8 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
     val focus = LocalFocusManager.current
     var filter by rememberSaveable { mutableStateOf(SearchFilter.VIDEOS) }
     var searchFocused by remember { mutableStateOf(false) }
+    // Mouse em cima da lista de buscas: ela não some quando o campo perde o foco no clique
+    var overHistory by remember { mutableStateOf(false) }
     val history by com.tubo.android.data.SearchHistory.items.collectAsState()
     LaunchedEffect(vm.submitted, filter) { vm.ensureLoaded(filter) }
 
@@ -314,7 +317,7 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
 
             // Buscas anteriores: todas com o campo vazio; as parecidas enquanto digita
             val pastSearches = when {
-                !searchFocused -> emptyList()
+                !searchFocused && !overHistory -> emptyList()
                 vm.text.isBlank() -> history.take(15)
                 else -> remember(vm.text, history) { com.tubo.android.data.SearchHistory.matching(vm.text) }
             }
@@ -326,11 +329,19 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                         .padding(horizontal = 16.dp)
                         // No computador, clicar numa linha tiraria o foco do campo e a lista sumiria antes do clique
                         .focusProperties { canFocus = false }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    overHistory = e.type != androidx.compose.ui.input.pointer.PointerEventType.Exit
+                                }
+                            }
+                        }
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     items(pastSearches, key = { "h|$it" }) { past ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { doSubmit(past) }.padding(start = 12.dp),
+                            Modifier.fillMaxWidth().clickable { com.tubo.android.platform.Log.i("Historico", "clique na busca: $past"); doSubmit(past) }.padding(start = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Filled.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -340,7 +351,7 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                             )
-                            IconButton(onClick = { com.tubo.android.data.SearchHistory.remove(past) }) {
+                            IconButton(onClick = { com.tubo.android.platform.Log.i("Historico", "clique no X: $past"); com.tubo.android.data.SearchHistory.remove(past) }) {
                                 Icon(Icons.Filled.Close, contentDescription = "tirar do histórico", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -351,7 +362,7 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                                 "apagar histórico de buscas",
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.fillMaxWidth().clickable { com.tubo.android.data.SearchHistory.clear() }.padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().clickable { com.tubo.android.platform.Log.i("Historico", "clique em apagar tudo"); com.tubo.android.data.SearchHistory.clear() }.padding(16.dp),
                             )
                         }
                     }

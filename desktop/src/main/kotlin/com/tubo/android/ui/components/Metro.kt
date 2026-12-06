@@ -158,6 +158,6 @@ fun friendlyText(e: Throwable): String {
             "O YouTube mudou algo e não deu para abrir. Tente de novo mais tarde; uma atualização do app deve resolver."
         // Mensagens do próprio app (já em português)
         e is IllegalStateException && !e.message.isNullOrBlank() -> e.message!!
-        else -> "Não foi possível carregar. Tente de novo."
+        else -> "Não foi possível carregar. Tente de novo. (${e::class.java.simpleName}: ${(e.message ?: "").take(120)})"
     }
 }

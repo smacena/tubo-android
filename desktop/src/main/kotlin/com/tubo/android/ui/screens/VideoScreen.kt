@@ -145,6 +145,7 @@ class VideoViewModel(private val url: String) : ViewModel() {
                     details = it
                 }
                 .onFailure { e ->
+                    com.tubo.android.platform.Log.e("VideoViewModel", "falha ao abrir o vídeo $url", e)
                     offline = com.tubo.android.download.Downloads.completed(url)
                     if (offline == null) error = e.friendlyMessage()
                 }

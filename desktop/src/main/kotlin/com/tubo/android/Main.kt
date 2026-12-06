@@ -117,8 +117,12 @@ fun main(args: Array<String>) {
         var skipPipOnce by remember { mutableStateOf(false) }
         // Tela cheia: janela própria sem borda, do tamanho da tela (sair é só fechar essa janela)
         var fullscreen by remember { mutableStateOf(false) }
-        fun setFullscreen(on: Boolean) { fullscreen = on }
-        fun toggleFullscreen() { fullscreen = !fullscreen }
+        fun logFs(on: Boolean, who: String) {
+            val from = Throwable().stackTrace.drop(2).take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+            com.tubo.android.platform.Log.i("TelaCheia", "tela cheia=$on pedido por $who: $from")
+        }
+        fun setFullscreen(on: Boolean) { logFs(on, "botão/voltar"); fullscreen = on }
+        fun toggleFullscreen() { logFs(!fullscreen, "F11"); fullscreen = !fullscreen }
         var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
         LaunchedEffect(fullscreen) {
             if (fullscreen) {
@@ -175,6 +179,7 @@ fun main(args: Array<String>) {
 
         fun onKey(e: KeyEvent): Boolean {
             if (e.type != KeyEventType.KeyDown) return false
+            com.tubo.android.platform.Log.i("Teclado", "tecla ${e.key}")
             val onVideo = navigator.current.screen is Screen.Video
             val ps = connection.state.value
             return when {
@@ -222,6 +227,11 @@ fun main(args: Array<String>) {
                         awaitPointerEventScope {
                             while (true) {
                                 val e = awaitPointerEvent(PointerEventPass.Initial)
+                                if (e.type == PointerEventType.Press) {
+                                    val p = e.changes.firstOrNull()?.position
+                                    val scr = java.awt.Toolkit.getDefaultToolkit().screenSize
+                                    com.tubo.android.platform.Log.i("Mouse", "clique em $p, janela ${size.width}x${size.height}px, tela ${scr.width}x${scr.height}, estado=${windowState.placement}")
+                                }
                                 if (e.type == PointerEventType.Press && e.button == PointerButton.Back) {
                                     if (BackDispatcher.dispatch()) e.changes.forEach { it.consume() }
                                 }
