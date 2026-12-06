@@ -9,6 +9,10 @@ control="$work/pkg/DEBIAN/control"
 sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$control"   # tira linhas em branco do fim
 sed -i 's/^Depends: \(.*\)$/Depends: \1, vlc, ffmpeg/' "$control"
 grep -q '^Recommends:' "$control" || printf 'Recommends: libnotify-bin\n' >> "$control"
+# Liga a janela ao atalho (a barra de tarefas mostra "Tubo" com o ícone, em vez do nome da classe)
+for d in $(find "$work/pkg" -name '*.desktop'); do
+    grep -q '^StartupWMClass=' "$d" || printf 'StartupWMClass=Tubo\n' >> "$d"
+done
 dpkg-deb -Zxz -b "$work/pkg" "$deb.new" >/dev/null
 mv "$deb.new" "$deb"
 rm -rf "$work"

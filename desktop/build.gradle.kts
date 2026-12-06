@@ -74,6 +74,8 @@ ksp {
 compose.desktop {
     application {
         mainClass = "com.tubo.android.MainKt"
+        // Permite trocar o nome da janela na barra de tarefas (ver nameWindowClass em Main.kt)
+        jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
             packageName = "tubo"

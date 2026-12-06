@@ -31,6 +31,10 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
+        listOf("O nome na barra de tarefas agora aparece como Tubo, com o ícone do programa"),
+    ),
+    Release(
+        "0.1.9",
         listOf("A tela do vídeo abre já no tamanho final, sem abrir expandida e depois encolher"),
     ),
     Release(

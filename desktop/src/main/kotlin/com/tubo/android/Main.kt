@@ -93,8 +93,23 @@ private fun initApp() {
     CoroutineScope(Dispatchers.IO).launch { runCatching { Downloads.resumePending(ctx) } }
 }
 
+/**
+ * O Java dá às janelas o nome da classe principal ("com-tubo-android-MainKt"), que o Ubuntu mostra na
+ * barra de tarefas. Troca por "Tubo" (precisa do --add-opens do build.gradle.kts; se não houver, segue sem).
+ */
+private fun nameWindowClass(name: String) {
+    runCatching {
+        val toolkit = java.awt.Toolkit.getDefaultToolkit()
+        if (toolkit.javaClass.name != "sun.awt.X11.XToolkit") return
+        val f = toolkit.javaClass.getDeclaredField("awtAppClassName")
+        f.isAccessible = true
+        f.set(null, name)
+    }.onFailure { com.tubo.android.platform.Log.w("Tubo", "não deu para trocar o nome da janela: ${it.message}") }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    nameWindowClass("Tubo")
     initApp()
     val icon = BitmapPainter(useResource("tubo.png", ::loadImageBitmap))
     val vlcOk = VlcPlayer.available
