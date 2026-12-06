@@ -1,6 +1,8 @@
 package com.tubo.android.data
 
 import kotlinx.coroutines.Dispatchers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Image
@@ -68,11 +70,79 @@ object YouTubeRepository {
 
     // ---------- Vídeo ----------
 
+    // Vídeo "indisponível no seu país": tenta de novo, só para ele, como se fosse de outros países
+    // (os Ajustes não mudam). Lembra qual país funcionou para os comentários e para tocar de novo.
+    private val bypassCountries = listOf("US", "GB", "DE", "FR", "CA", "JP", "BR")
+    private val countryThatWorked = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun isRegionBlock(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            val n = t::class.java.simpleName
+            val m = (t.message ?: "").lowercase()
+            if (n.contains("GeographicRestriction") || m.contains("your country") || m.contains("in your region") ||
+                m.contains("not available in") || m.contains("country")
+            ) return true
+            if (n.contains("ContentNotAvailable") && (m.contains("not available") || m.contains("unavailable"))) return true
+            t = t.cause
+        }
+        return false
+    }
+
+    /**
+     * Países onde o YouTube diz que o vídeo está liberado (vem nos dados do vídeo, mesmo quando ele
+     * está bloqueado aqui). Null se não deu para saber.
+     */
+    internal fun availableCountries(url: String): List<String>? = runCatching {
+        val id = yt.streamLHFactory.fromUrl(url).id
+        val body = org.json.JSONObject()
+            .put("context", org.json.JSONObject().put("client", org.json.JSONObject()
+                .put("clientName", "WEB").put("clientVersion", "2.20250101.00.00").put("hl", "en").put("gl", "US")))
+            .put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true)
+            .toString().toRequestBody("application/json".toMediaType())
+        val req = okhttp3.Request.Builder().url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false").post(body).build()
+        com.tubo.android.net.Http.client.newCall(req).execute().use { r ->
+            val arr = org.json.JSONObject(r.body.string()).optJSONObject("microformat")
+                ?.optJSONObject("playerMicroformatRenderer")?.optJSONArray("availableCountries") ?: return@use null
+            List(arr.length()) { arr.getString(it) }.takeIf { it.isNotEmpty() }
+        }
+    }.getOrNull()
+
+    /** No máximo 3 países para tentar: os da lista de preferência que liberam o vídeo (ou os primeiros dela). */
+    internal fun bypassCandidates(url: String, mine: String, known: String?): List<String> {
+        val available = availableCountries(url)
+        val base = if (available != null) bypassCountries.filter { it in available } + available.filter { it !in bypassCountries }
+        else bypassCountries
+        com.tubo.android.platform.Log.i("Regiao", "países onde o vídeo está liberado: ${available?.size ?: "desconhecido"}${if (available != null && available.size <= 20) " $available" else ""}")
+        return base.filter { !it.equals(mine, true) && it != known }.take(3)
+    }
+
+    private fun fetchStream(url: String, country: String?): Pair<org.schabi.newpipe.extractor.stream.StreamExtractor, StreamInfo> {
+        val extractor = yt.getStreamExtractor(url)
+        if (country != null) extractor.forceContentCountry(org.schabi.newpipe.extractor.localization.ContentCountry(country))
+        extractor.fetchPage()
+        return extractor to StreamInfo.getInfo(extractor)
+    }
+
     suspend fun video(url: String): VideoDetails = io {
         // Abre o extractor à mão para aproveitar a descrição original (ver originalDescription)
-        val extractor = yt.getStreamExtractor(url)
-        extractor.fetchPage()
-        val info = StreamInfo.getInfo(extractor)
+        val known = countryThatWorked[url]
+        val (extractor, info) = try {
+            fetchStream(url, known)
+        } catch (e: Exception) {
+            if (!isRegionBlock(e)) throw e
+            val mine = Settings.contentCountry.value
+            var found: Pair<org.schabi.newpipe.extractor.stream.StreamExtractor, StreamInfo>? = null
+            for (c in bypassCandidates(url, mine, known)) {
+                val r = runCatching { fetchStream(url, c) }.getOrNull() ?: continue
+                countryThatWorked[url] = c
+                com.tubo.android.platform.Log.i("Regiao", "vídeo indisponível no país $mine; liberado como se fosse de $c: $url")
+                found = r
+                break
+            }
+            if (found == null) com.tubo.android.platform.Log.w("Regiao", "nenhum país liberou o vídeo $url (${e::class.java.simpleName}: ${e.message?.take(80)})")
+            found ?: throw e
+        }
         val original = originalDescription(extractor)
         VideoDetails(
             url = info.url,
@@ -102,7 +172,13 @@ object YouTubeRepository {
 
     /** Retorna null quando os comentários estão desativados. */
     suspend fun comments(videoUrl: String): Pair<CommentsHandle, ItemsPage<Comment>>? = io {
-        val info = CommentsInfo.getInfo(yt, videoUrl)
+        val country = countryThatWorked[videoUrl]
+        val info = if (country == null) CommentsInfo.getInfo(yt, videoUrl) else {
+            val ce = yt.getCommentsExtractor(videoUrl)
+            ce.forceContentCountry(org.schabi.newpipe.extractor.localization.ContentCountry(country))
+            ce.fetchPage()
+            CommentsInfo.getInfo(ce)
+        }
         if (info.isCommentsDisabled) {
             null
         } else {
