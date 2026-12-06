@@ -31,6 +31,16 @@ private data class Release(val version: String?, val items: List<String>)
 private val CHANGELOG = listOf(
     Release(
         null,
+        listOf(
+            "Tela cheia de verdade: some a barra da janela, o painel e o menu lateral do Ubuntu",
+            "Controles da tela cheia mais baixos",
+            "Clicar no vídeo pausa e toca; a tecla espaço também",
+            "Setas ← e → do teclado trocam de aba no menu principal",
+            "Se o vídeo trava ao abrir ou ao trocar a qualidade, o Tubo tenta de novo sozinho",
+        ),
+    ),
+    Release(
+        "0.1.11",
         listOf("O nome na barra de tarefas agora aparece como Tubo, com o ícone do programa"),
     ),
     Release(

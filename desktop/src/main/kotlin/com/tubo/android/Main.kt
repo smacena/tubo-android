@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -138,15 +141,6 @@ fun main(args: Array<String>) {
         }
         fun setFullscreen(on: Boolean) { logFs(on, "botão/voltar"); fullscreen = on }
         fun toggleFullscreen() { logFs(!fullscreen, "F11"); fullscreen = !fullscreen }
-        var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
-        LaunchedEffect(fullscreen) {
-            if (fullscreen) {
-                placementBefore = windowState.placement
-                windowState.placement = androidx.compose.ui.window.WindowPlacement.Maximized
-            } else if (windowState.placement == androidx.compose.ui.window.WindowPlacement.Maximized) {
-                windowState.placement = placementBefore
-            }
-        }
         fun restoreFromPip() { pip = false; windowState.isMinimized = false; visible = true }
         fun quit() { runCatching { connection.release() }; com.tubo.android.platform.Mpris.stop(); exitApplication() }
         val actions = remember {
@@ -201,7 +195,12 @@ fun main(args: Array<String>) {
                 e.key == Key.Escape -> BackDispatcher.dispatch()
                 e.isAltPressed && e.key == Key.DirectionLeft -> BackDispatcher.dispatch()
                 e.key == Key.F11 -> { toggleFullscreen(); true }
-                !onVideo -> false
+                !onVideo -> {
+                    val home = navigator.current.screen is Screen.Home
+                    if (home && !e.isAltPressed && !e.isCtrlPressed && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                        com.tubo.android.ui.HomeNav.moves.tryEmit(if (e.key == Key.DirectionLeft) -1 else 1); true
+                    } else false
+                }
                 e.key == Key.Spacebar || e.key == Key.K -> { connection.togglePlay(); true }
                 e.key == Key.DirectionLeft -> { connection.skip(-5_000); true }
                 e.key == Key.DirectionRight -> { connection.skip(5_000); true }
@@ -235,9 +234,26 @@ fun main(args: Array<String>) {
             onKeyEvent = ::onKey,
         ) {
             var crash by remember { mutableStateOf(CrashReporter.takeLastCrash(AppContext)) }
+            // Tela cheia de verdade (sem barra da janela, painel e dock); se o sistema não deixar, só maximiza
+            var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
+            LaunchedEffect(fullscreen) {
+                val ok = com.tubo.android.platform.X11Fullscreen.set(window, fullscreen)
+                com.tubo.android.platform.Log.i("TelaCheia", "tela cheia=$fullscreen pelo gerenciador de janelas: $ok")
+                if (!ok) {
+                    if (fullscreen) {
+                        placementBefore = windowState.placement
+                        windowState.placement = androidx.compose.ui.window.WindowPlacement.Maximized
+                    } else if (windowState.placement == androidx.compose.ui.window.WindowPlacement.Maximized) {
+                        windowState.placement = placementBefore
+                    }
+                }
+            }
+            // O teclado precisa de um lugar com foco para chegar até o app (espaço, setas, F11…)
+            val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(navigator.current.screen) { runCatching { rootFocus.requestFocus() } }
             TuboTheme(dark = dark, accent = Color(accent)) {
                 Box(
-                    Modifier.fillMaxSize().pointerInput(Unit) {
+                    Modifier.fillMaxSize().focusRequester(rootFocus).focusable().pointerInput(Unit) {
                         // Botão "voltar" do mouse
                         awaitPointerEventScope {
                             while (true) {

@@ -180,6 +180,12 @@ fun HomeScreen(
     }
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
+    // Setas ← e → do teclado trocam de aba
+    LaunchedEffect(pages.size) {
+        com.tubo.android.ui.HomeNav.moves.collect { d ->
+            pager.animateScrollToPage((pager.currentPage + d).coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

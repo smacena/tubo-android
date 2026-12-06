@@ -66,6 +66,9 @@ class VlcPlayer {
 
     @Volatile private var pixels = ByteArray(0)
     @Volatile private var lastFrameAt = 0L
+    @Volatile private var loadedAt = 0L
+    @Volatile private var firstFrameLogged = true
+    private fun since() = (System.currentTimeMillis() - loadedAt) / 1000.0
 
     /** Tamanho real do vídeo (o VLC às vezes entrega o quadro com linhas a mais no final). */
     @Volatile private var realDim: java.awt.Dimension? = null
@@ -101,6 +104,7 @@ class VlcPlayer {
                         val now = System.nanoTime()
                         if (now - lastFrameAt < 30_000_000L) return
                         lastFrameAt = now
+                        if (!firstFrameLogged) { firstFrameLogged = true; Log.i("VlcPlayer", "primeiro quadro após ${since()}s") }
                         val w = bufferFormat.width
                         val h = bufferFormat.height
                         val size = w * h * 4
@@ -119,12 +123,15 @@ class VlcPlayer {
             ),
         )
         player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            override fun playing(mediaPlayer: MediaPlayer) = update { it.copy(playing = true, buffering = false, ended = false, error = false) }
+            override fun playing(mediaPlayer: MediaPlayer) {
+                Log.i("VlcPlayer", "VLC: tocando após ${since()}s")
+                update { it.copy(playing = true, buffering = false, ended = false, error = false) }
+            }
             override fun paused(mediaPlayer: MediaPlayer) = update { it.copy(playing = false) }
             override fun stopped(mediaPlayer: MediaPlayer) = update { it.copy(playing = false, buffering = false) }
             override fun finished(mediaPlayer: MediaPlayer) = update { it.copy(playing = false, buffering = false, ended = true) }
             override fun error(mediaPlayer: MediaPlayer) {
-                Log.w("VlcPlayer", "erro do VLC")
+                Log.w("VlcPlayer", "erro do VLC após ${since()}s")
                 update { it.copy(playing = false, buffering = false, error = true) }
             }
             override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) = update { it.copy(buffering = newCache < 100f) }
@@ -144,6 +151,8 @@ class VlcPlayer {
         if (startMs > 0) options += ":start-time=${startMs / 1000.0}"
         if (userAgent != null) options += ":http-user-agent=$userAgent"
         realDim = null
+        loadedAt = System.currentTimeMillis()
+        firstFrameLogged = false
         _frame.value = null
         _state.value = VlcState(hasMedia = true, buffering = true)
         if (autoPlay) player.media().play(mrl, *options.toTypedArray()) else player.media().prepare(mrl, *options.toTypedArray())

@@ -113,7 +113,7 @@ fun VideoSurface(
             }
             .pointerInput(showControls) {
                 detectTapGestures(
-                    onTap = { if (controlsVisible && vstate.playing) controlsVisible = false else poke() },
+                    onTap = { player?.togglePause(); poke() }, // clicar no vídeo pausa/toca
                 )
             },
     ) {
@@ -169,7 +169,7 @@ private fun Controls(
         modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-            .padding(start = 8.dp, end = 8.dp, bottom = if (fullscreen) 48.dp else 0.dp)
+            .padding(start = 8.dp, end = 8.dp, bottom = if (fullscreen) 20.dp else 0.dp)
             .clickable(interaction, indication = null) {},
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

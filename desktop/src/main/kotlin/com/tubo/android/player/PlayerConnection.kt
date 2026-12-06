@@ -202,6 +202,8 @@ class PlayerConnection {
             }
         }
         PlaybackActivity.playing = true
+        openedAt = System.currentTimeMillis()
+        startedSinceOpen = !autoPlay
         Log.i("Player", "tocando ${m.id}: ${media.pieces.map { it::class.simpleName + (if (it is MediaPiece.Remote) " " + it.height + "p " + it.mimeType else "") }} · mrl=${mrl.substringBefore('?')} · áudio separado=${audio != null}")
         p.load(mrl, audio, startMs, autoPlay, userAgent = Http.USER_AGENT)
         refresh()
@@ -242,11 +244,16 @@ class PlayerConnection {
         open(Meta(details.url, details.title, details.channelName, details.channelUrl, details.thumbnail), media, position, autoPlay = wasPlaying)
     }
 
-    /** O vídeo precisa ser (re)carregado: é outro, ou o player parou por erro. */
+    /** Passou da hora e o vídeo recém-aberto ainda não começou a tocar (travado sem erro). */
+    private var openedAt = 0L
+    private var startedSinceOpen = true
+    private fun stuck() = !startedSinceOpen && openedAt > 0 && System.currentTimeMillis() - openedAt > 20_000
+
+    /** O vídeo precisa ser (re)carregado: é outro, ou o player parou por erro ou travou ao abrir. */
     fun needsStart(url: String): Boolean {
         val p = vlc ?: return false
         val s = p.state.value
-        return meta?.id != url || s.error || !s.hasMedia
+        return meta?.id != url || s.error || !s.hasMedia || (stuck() && !s.playing)
     }
 
     fun setSpeed(speed: Float) {
@@ -377,7 +384,7 @@ class PlayerConnection {
 
     private fun onVlcState(s: VlcState) {
         PlaybackActivity.playing = s.playing || s.buffering
-        if (s.playing) _state.value = _state.value.copy(error = null)
+        if (s.playing) { startedSinceOpen = true; _state.value = _state.value.copy(error = null) }
         refresh()
         if (s.ended && meta != null && endedHandledFor != meta?.id) {
             val finished = meta!!.id
@@ -448,6 +455,12 @@ class PlayerConnection {
             delay(300)
             val m = meta ?: continue
             if (m.id != segmentsFor) loadSegments(m.id)
+            // Abriu (ou trocou de qualidade) e nada tocou, nem deu erro: tenta de novo com links novos
+            if (stuck() && !p.state.value.playing) {
+                Log.w("Player", "travado ao abrir ${m.id} (${(System.currentTimeMillis() - openedAt) / 1000}s sem tocar): tentando de novo")
+                openedAt = System.currentTimeMillis()
+                onError()
+            }
             if (!p.state.value.playing) { lastTick = System.currentTimeMillis(); continue }
             checkSegments(p)
             checkSleepAndLimit(p)
