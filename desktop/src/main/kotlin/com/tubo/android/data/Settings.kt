@@ -18,14 +18,14 @@ enum class VideoAction(val label: String) {
     DOWNLOAD("baixar"),
     CAST("transmitir para a TV"),
     PIP("janela flutuante"),
-    BACKGROUND("segundo plano"),
+    BACKGROUND("minimizar tocando"),
     PODCAST("modo podcast"),
     TIMER("timer para dormir"),
     YOUTUBE("abrir no YouTube"),
     SHARE("compartilhar"),
 }
 
-/** Preferências simples, guardadas no celular. */
+/** Preferências simples, guardadas no computador. */
 object Settings {
     private lateinit var prefs: SharedPreferences
 
@@ -381,8 +381,8 @@ object Settings {
     fun setAccent(color: Long) { _accent.value = color; prefs.edit().putLong("accent", color).apply() }
 
     /** Rede "medida" = dados móveis (ou Wi-Fi marcado como limitado). */
-    fun isOnMeteredNetwork(): Boolean = com.tubo.android.net.Connectivity.isMetered()
+    fun isOnMeteredNetwork(): Boolean = false
 
     fun preferredQuality(): Int =
-        if (isOnMeteredNetwork()) qualityMobile.value else qualityWifi.value
+        qualityWifi.value
 }

@@ -77,6 +77,10 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, trailing: (@Composable () -> 
             .fillMaxWidth()
             .metroTilt(maxDegrees = 2f)
             .onGloballyPositioned { coords[0] = it }
+            .onRightClick {
+                val c = coords[0]
+                menu(item, if (c != null && c.isAttached) c.boundsInRoot() else androidx.compose.ui.geometry.Rect.Zero)
+            }
             .combinedClickable(onClick = onClick, onLongClick = {
                 val c = coords[0]
                 menu(item, if (c != null && c.isAttached) c.boundsInRoot() else androidx.compose.ui.geometry.Rect.Zero)

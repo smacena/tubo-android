@@ -76,6 +76,7 @@ import org.schabi.newpipe.extractor.NewPipe
 private fun initApp() {
     val ctx = AppContext
     CrashReporter.install(ctx)
+    com.tubo.android.platform.Log.i("Tubo", "versão ${BuildConfig.VERSION_NAME} · VLC disponível=${VlcPlayer.available} · java ${System.getProperty("java.version")} · ${System.getProperty("os.name")} ${System.getProperty("os.version")}")
     Settings.init(ctx)
     com.tubo.android.data.SearchHistory.init(ctx)
     com.tubo.android.data.Library.init(ctx)
@@ -104,6 +105,7 @@ fun main(args: Array<String>) {
         val accent by Settings.accent.collectAsState()
         val autoPip by Settings.autoPip.collectAsState()
         val windowState = rememberWindowState(width = 1100.dp, height = 760.dp)
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         val navigator = remember { Navigator() }
         val connection = remember { PlayerConnection().also { if (vlcOk) it.connect() } }
         val playerState by connection.state.collectAsState()
@@ -120,10 +122,22 @@ fun main(args: Array<String>) {
         fun setFullscreen(on: Boolean) {
             if (on == (windowState.placement == WindowPlacement.Fullscreen)) return
             if (on) {
-                beforeFullscreen = windowState.placement
+                beforeFullscreen = windowState.placement.takeIf { it != WindowPlacement.Fullscreen } ?: WindowPlacement.Floating
                 windowState.placement = WindowPlacement.Fullscreen
-            } else windowState.placement = beforeFullscreen
+            } else {
+                windowState.placement = beforeFullscreen
+                // Alguns gerenciadores de janela demoram ou ignoram a saída: tenta de novo
+                scope.launch {
+                    delay(400)
+                    if (windowState.placement == WindowPlacement.Fullscreen) {
+                        windowState.placement = WindowPlacement.Maximized
+                        delay(200)
+                        windowState.placement = WindowPlacement.Floating
+                    }
+                }
+            }
         }
+        fun toggleFullscreen() = setFullscreen(windowState.placement != WindowPlacement.Fullscreen)
         fun restoreFromPip() { pip = false; windowState.isMinimized = false; visible = true }
         fun quit() { runCatching { connection.release() }; com.tubo.android.platform.Mpris.stop(); exitApplication() }
         val actions = remember {
@@ -172,12 +186,13 @@ fun main(args: Array<String>) {
         fun onKey(e: KeyEvent): Boolean {
             if (e.type != KeyEventType.KeyDown) return false
             val onVideo = navigator.current.screen is Screen.Video
+            val ps = connection.state.value
             return when {
                 e.key == Key.Escape -> BackDispatcher.dispatch()
                 e.isAltPressed && e.key == Key.DirectionLeft -> BackDispatcher.dispatch()
-                e.key == Key.F11 -> { setFullscreen(!fullscreen); true }
+                e.key == Key.F11 -> { toggleFullscreen(); true }
                 !onVideo -> false
-                e.key == Key.F -> { setFullscreen(!fullscreen); true }
+                e.key == Key.F -> { toggleFullscreen(); true }
                 e.key == Key.Spacebar || e.key == Key.K -> { connection.togglePlay(); true }
                 e.key == Key.DirectionLeft -> { connection.skip(-5_000); true }
                 e.key == Key.DirectionRight -> { connection.skip(5_000); true }
@@ -186,10 +201,10 @@ fun main(args: Array<String>) {
                 e.key == Key.M -> { connection.toggleMute(); true }
                 e.key == Key.DirectionUp || e.key == Key.DirectionDown -> {
                     val dir = if (e.key == Key.DirectionUp) 1 else -1
-                    if (casting != null) {
+                    if (CastController.state.value != null) {
                         CastController.adjustVolume(dir)
                         Toast.makeText(AppContext, "volume da TV: ${CastController.volume.value}", Toast.LENGTH_SHORT).show()
-                    } else connection.setVolume((playerState.volume + dir * 5).coerceIn(0, 200))
+                    } else connection.setVolume((ps.volume + dir * 5).coerceIn(0, 200))
                     true
                 }
                 e.isShiftPressed && e.key == Key.N -> { connection.queueNext(); true }
@@ -201,7 +216,7 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = {
                 val keep = Downloads.hasActive() || com.tubo.android.data.PremiereReminders.reminders.value.isNotEmpty() ||
-                    playerState.isPlaying
+                    connection.state.value.isPlaying
                 if (keep && trayOk) visible = false else quit()
             },
             visible = visible,

@@ -56,7 +56,6 @@ import com.tubo.android.ui.components.MetroTitle
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val qualityWifi by Settings.qualityWifi.collectAsState()
-    val qualityMobile by Settings.qualityMobile.collectAsState()
     val autoPip by Settings.autoPip.collectAsState()
     val dark by Settings.darkTheme.collectAsState()
     val accent by Settings.accent.collectAsState()
@@ -72,7 +71,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val dearrowTitles by Settings.dearrowTitles.collectAsState()
     val dearrowThumbs by Settings.dearrowThumbs.collectAsState()
     val translatedSubs by Settings.translatedSubtitles.collectAsState()
-    val githubToken by Settings.githubToken.collectAsState()
     val updateState by Updater.state.collectAsState()
     val castQuality by Settings.castQuality.collectAsState()
     val queueAutoplay by Settings.queueAutoplay.collectAsState()
@@ -128,14 +126,13 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
 
         Section("reprodução")
-        SettingRow("qualidade no Wi-Fi", "${qualityWifi}p") { dialog = "wifi" }
-        SettingRow("qualidade nos dados móveis", "${qualityMobile}p") { dialog = "mobile" }
+        SettingRow("qualidade", "${qualityWifi}p") { dialog = "wifi" }
         SwitchRow(
             "qualidade automática",
             "Ajusta sozinha conforme a sua internet para não travar, sem passar das qualidades máximas acima",
             autoQuality, Settings::setAutoQuality,
         )
-        SwitchRow("janela flutuante ao sair do app", "Ao minimizar o Tubo com um vídeo tocando", autoPip, Settings::setAutoPip)
+        SwitchRow("janela flutuante ao minimizar", "Ao minimizar o Tubo com um vídeo tocando, ele continua numa janela pequena", autoPip, Settings::setAutoPip)
 
         SwitchRow("tocar o próximo da fila sozinho", "Ao terminar um vídeo, ele sai da fila e começa o próximo", queueAutoplay, Settings::setQueueAutoplay)
         SwitchRow("legendas traduzidas", "Oferece legenda em português quando o vídeo não tem", translatedSubs, Settings::setTranslatedSubtitles)
@@ -151,7 +148,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
 
         Section("descobrir")
-        SwitchRow("aba descobrir", "Recomendações feitas no celular a partir do seu histórico, sem conta", discoverOn, Settings::setDiscoverEnabled)
+        SwitchRow("aba descobrir", "Recomendações feitas no computador a partir do seu histórico, sem conta", discoverOn, Settings::setDiscoverEnabled)
         if (blockedCount > 0) {
             SettingRow("canais que não recomendo", "$blockedCount canal(is) · tocar para liberar todos") { Settings.clearBlockedChannels() }
         }
@@ -193,7 +190,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SwitchRow("pausar histórico", "Os vídeos assistidos e as buscas deixam de ser registrados", pauseHistory, Settings::setPauseHistory)
         SettingRow("apagar histórico", "remove tudo do histórico") { confirmClear = true }
         val searchCount = com.tubo.android.data.SearchHistory.items.collectAsState().value.size
-        SettingRow("apagar histórico de buscas", if (searchCount == 0) "nenhuma busca guardada" else "$searchCount busca(s) guardada(s) no celular") {
+        SettingRow("apagar histórico de buscas", if (searchCount == 0) "nenhuma busca guardada" else "$searchCount busca(s) guardada(s) no computador") {
             com.tubo.android.data.SearchHistory.clear()
         }
 
@@ -255,10 +252,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                 else -> "versão atual: ${BuildConfig.VERSION_NAME}"
             },
         ) { scope.launch { Updater.check() } }
-        SettingRow(
-            "chave de acesso do GitHub",
-            if (githubToken.isEmpty()) "não precisa se o repositório for público" else "configurada",
-        ) { dialog = "token" }
 
         Section("sobre")
         SettingRow("novidades das versões", "o que mudou em cada atualização") { dialog = "changelog" }
@@ -302,9 +295,6 @@ fun SettingsScreen(onBack: () -> Unit) {
             Settings.CAST_QUALITY_OPTIONS.map { (if (it >= 2160) "4K (2160p)" else "${it}p") to it },
             castQuality, { dialog = null },
         ) { Settings.setCastQuality(it); dialog = null }
-        "token" -> com.tubo.android.ui.components.TextInputDialog(
-            "chave de acesso (só leitura)", initial = githubToken, confirmLabel = "salvar", onDismiss = { dialog = null },
-        ) { Settings.setGithubToken(it); dialog = null }
         "limit" -> ChoiceDialog(
             "limite diário",
             listOf("sem limite" to 0, "15 min" to 15, "30 min" to 30, "45 min" to 45, "1 hora" to 60, "1h30" to 90, "2 horas" to 120, "3 horas" to 180),
@@ -322,11 +312,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             listOf("qualquer" to 0, "2 min" to 2, "5 min" to 5, "10 min" to 10, "20 min" to 20),
             feedMin, { dialog = null },
         ) { Settings.setFeedMinMinutes(it); dialog = null }
-        "wifi" -> ChoiceDialog("qualidade no Wi-Fi", Settings.QUALITY_OPTIONS.reversed().map { "${it}p" to it }, qualityWifi, { dialog = null }) {
+        "wifi" -> ChoiceDialog("qualidade", Settings.QUALITY_OPTIONS.reversed().map { "${it}p" to it }, qualityWifi, { dialog = null }) {
             Settings.setQualityWifi(it); dialog = null
-        }
-        "mobile" -> ChoiceDialog("qualidade nos dados móveis", Settings.QUALITY_OPTIONS.reversed().map { "${it}p" to it }, qualityMobile, { dialog = null }) {
-            Settings.setQualityMobile(it); dialog = null
         }
     }
 }

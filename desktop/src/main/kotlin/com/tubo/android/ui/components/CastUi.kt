@@ -65,7 +65,7 @@ fun CastDialog(onDismiss: () -> Unit, onSelect: (CastController.Target) -> Unit)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (scanning) MetroProgress(Modifier.width(48.dp))
                         Text(
-                            if (scanning) "procurando TVs no Wi-Fi…" else "nenhuma TV encontrada. A TV e o celular precisam estar no mesmo Wi-Fi.",
+                            if (scanning) "procurando TVs no Wi-Fi…" else "nenhuma TV encontrada. A TV e o computador precisam estar no mesmo Wi-Fi.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

@@ -110,7 +110,6 @@ fun VideoSurface(
             .pointerInput(showControls) {
                 detectTapGestures(
                     onTap = { if (controlsVisible && vstate.playing) controlsVisible = false else poke() },
-                    onDoubleTap = { onFullscreenToggle?.invoke(!fullscreen) },
                 )
             },
     ) {

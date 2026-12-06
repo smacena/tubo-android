@@ -32,6 +32,16 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Tela cheia: o F11 agora entra e sai sempre, e o duplo clique no vídeo não abre mais a tela cheia",
+            "Ajustes só com o que faz sentido no computador: uma única qualidade (sem Wi-Fi/dados móveis) e sem chave do GitHub",
+            "Botão direito do mouse abre o menu dos vídeos e dos canais",
+            "\"Segundo plano\" virou \"minimizar tocando\" e os textos falam em computador e cliques",
+            "Quando o vídeo não toca, o erro aparece com a opção de copiar e fica registrado em ~/.cache/tubo/tubo.log",
+        ),
+    ),
+    Release(
+        "0.1.1",
+        listOf(
             "Primeira versão do Tubo para Linux (Ubuntu 22.04), com tudo o que o Tubo do celular já faz",
             "Teclas de mídia do teclado, janela flutuante no lugar do picture-in-picture e ícone na bandeja",
             "Legendas traduzidas só online (a tradução sem internet não existe no computador)",

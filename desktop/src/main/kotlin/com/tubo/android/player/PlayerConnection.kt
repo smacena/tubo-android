@@ -202,6 +202,7 @@ class PlayerConnection {
             }
         }
         PlaybackActivity.playing = true
+        Log.i("Player", "tocando ${m.id}: ${media.pieces.map { it::class.simpleName + (if (it is MediaPiece.Remote) " " + it.height + "p " + it.mimeType else "") }} · mrl=${mrl.substringBefore('?')} · áudio separado=${audio != null}")
         p.load(mrl, audio, startMs, autoPlay, userAgent = Http.USER_AGENT)
         refresh()
     }

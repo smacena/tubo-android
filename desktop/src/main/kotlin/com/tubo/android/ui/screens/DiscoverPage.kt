@@ -57,7 +57,7 @@ private val TRENDING = listOf(
     "live" to "ao vivo",
 )
 
-/** "descobrir": recomendações feitas no celular a partir do que você assiste, sem conta. */
+/** "descobrir": recomendações feitas no computador a partir do que você assiste, sem conta. */
 @Composable
 fun DiscoverPage(onOpenItem: (ListItem) -> Unit) {
     val state by Discover.state.collectAsState()
@@ -95,7 +95,7 @@ fun DiscoverPage(onOpenItem: (ListItem) -> Unit) {
             item(key = "intro") {
                 Text(
                     if (state.loading) state.progress
-                    else "feito no seu celular a partir do que você assiste · sem conta",
+                    else "feito no seu computador a partir do que você assiste · sem conta",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

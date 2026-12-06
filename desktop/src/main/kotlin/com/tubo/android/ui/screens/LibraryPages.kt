@@ -1,5 +1,6 @@
 package com.tubo.android.ui.screens
 
+import com.tubo.android.ui.components.onRightClick
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
@@ -175,7 +176,7 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
                 subs == null || feed == null -> Box(Modifier.fillMaxSize())
                 subs!!.isEmpty() -> EmptyMessage(
                     "sem inscrições ainda",
-                    "Abra um canal e toque em \"inscrever-se\", ou importe suas inscrições do YouTube na aba inscrições.",
+                    "Abra um canal e clique em \"inscrever-se\", ou importe suas inscrições do YouTube na aba inscrições.",
                 )
                 items.isEmpty() && !refreshing -> EmptyMessage("nada novo", "Puxe para baixo para atualizar.")
                 else -> PagedItemList(
@@ -202,7 +203,7 @@ fun FeedPage(onOpenItem: (ListItem) -> Unit) {
     }
 }
 
-/** "inscrições": canais salvos no celular, grupos e importação. */
+/** "inscrições": canais salvos no computador, grupos e importação. */
 @Composable
 fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
     val subs by Library.subscriptions.collectAsState(initial = null)
@@ -257,11 +258,11 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
         }
         when {
             subs == null -> Box(Modifier.fillMaxSize())
-            subs!!.isEmpty() -> EmptyMessage("nenhum canal", "As inscrições ficam salvas só no celular, sem conta Google.")
+            subs!!.isEmpty() -> EmptyMessage("nenhum canal", "As inscrições ficam salvas só no computador, sem conta Google.")
             else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 if (shown.isEmpty()) item {
                     if (query.isNotBlank()) EmptyMessage("nenhum canal com \"${query.trim()}\"")
-                    else EmptyMessage("grupo vazio", "Toque e segure num canal para colocá-lo em grupos.")
+                    else EmptyMessage("grupo vazio", "Clique com o botão direito num canal para colocá-lo em grupos.")
                 }
                 letterGroups.forEach { (letter, channels) ->
                 // Cabeçalho da letra (estilo Windows Phone): tocar abre a grade de letras
@@ -270,6 +271,7 @@ fun SubscriptionsPage(onOpenItem: (ListItem) -> Unit) {
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .onRightClick { assigning = sub }
                             .combinedClickable(
                                 onClick = { onOpenItem(ChannelItem(sub.url, sub.name, sub.avatar, -1, -1)) },
                                 onLongClick = { assigning = sub },
@@ -459,7 +461,7 @@ fun LibraryPage(onOpen: (Screen) -> Unit) {
         }
         item {
             Text(
-                "Dica: toque e segure em qualquer vídeo para salvar em \"assistir depois\" ou numa playlist.",
+                "Dica: clique com o botão direito em qualquer vídeo para salvar em \"assistir depois\" ou numa playlist.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -530,7 +532,7 @@ fun LocalPlaylistScreen(id: Long, onBack: () -> Unit, onOpenItem: (ListItem) -> 
             IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, "apagar", tint = MaterialTheme.colorScheme.onBackground) }
         }
         if (items.isEmpty()) {
-            EmptyMessage("vazia", "Toque e segure num vídeo para adicionar aqui.")
+            EmptyMessage("vazia", "Clique com o botão direito num vídeo para adicionar aqui.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(items, key = { it.url }) { e ->
@@ -583,7 +585,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpenItem: (ListItem) -> Unit) {
         }
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (paused) "histórico pausado" else "salvo só no celular",
+                if (paused) "histórico pausado" else "salvo só no computador",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -678,7 +680,7 @@ fun DownloadsScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
             )
         }
         if (list.isEmpty()) {
-            EmptyMessage("nenhum download", "Na página de um vídeo, toque em \"baixar\".")
+            EmptyMessage("nenhum download", "Na página de um vídeo, clique em \"baixar\".")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.url }) { d ->

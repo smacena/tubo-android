@@ -61,7 +61,7 @@ fun QueueDialog(currentUrl: String?, onDismiss: () -> Unit, onPlay: (String) -> 
                 }
                 if (items.isEmpty()) {
                     Text(
-                        "A fila está vazia. Toque e segure em qualquer vídeo e escolha \"adicionar à fila\".",
+                        "A fila está vazia. Clique com o botão direito em qualquer vídeo e escolha \"adicionar à fila\".",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),

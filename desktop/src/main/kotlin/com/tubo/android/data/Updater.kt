@@ -20,14 +20,12 @@ import java.io.File
 
 /**
  * Atualização automática: confere no GitHub se há versão nova do Tubo para Linux (pacote .deb),
- * baixa e instala. Procura primeiro no repositório PÚBLICO só de pacotes (sem chave nenhuma);
- * se não achar, no privado (com a chave de leitura, se configurada).
+ * baixa e instala. Procura no repositório PÚBLICO só de pacotes (sem chave nenhuma).
  * Instalar um pacote no Ubuntu pede a senha do usuário (janela do sistema).
  */
 object Updater {
     private const val TAG = "Updater"
     private const val PUBLIC_REPO = "smacena/tubo-versoes"
-    private const val PRIVATE_REPO = "smacena/tubo-android"
     /** As versões do Linux têm etiqueta "linux-v0.1.N" (as do Android são "v0.1.N"). */
     private const val TAG_PREFIX = "linux-v"
 
@@ -92,14 +90,11 @@ object Updater {
 
     private fun request(url: String, accept: String, withToken: Boolean): Request {
         val b = Request.Builder().url(url).header("Accept", accept).header("User-Agent", "Tubo")
-        val token = Settings.githubToken.value
-        if (withToken && token.isNotEmpty()) b.header("Authorization", "Bearer $token")
         return b.build()
     }
 
     private suspend fun fetchLatest(): Release? = withContext(Dispatchers.IO) {
         fromRepo(PUBLIC_REPO, withToken = false)
-            ?: if (Settings.githubToken.value.isNotEmpty()) fromRepo(PRIVATE_REPO, withToken = true) else null
     }
 
     private fun fromRepo(repo: String, withToken: Boolean): Release? {

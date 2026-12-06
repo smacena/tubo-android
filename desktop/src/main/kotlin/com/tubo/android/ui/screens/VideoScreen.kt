@@ -167,7 +167,7 @@ class VideoViewModel(private val url: String) : ViewModel() {
 
     val replies = androidx.compose.runtime.mutableStateMapOf<Int, Replies>()
 
-    /** Toque em "N respostas": abre (carregando na primeira vez) ou fecha. */
+    /** Clique em "N respostas": abre (carregando na primeira vez) ou fecha. */
     fun toggleReplies(index: Int) {
         val r = replies[index]
         if (r != null && r.started) { r.open = !r.open; return }
@@ -256,7 +256,10 @@ fun VideoScreen(
     LaunchedEffect(details, controller) {
         if (details != null && controller != null && connection.needsStart(details.url)) {
             runCatching { connection.play(details) }
-                .onFailure { vm.playError = it.friendlyMessage() }
+                .onFailure {
+                    com.tubo.android.platform.Log.e("VideoScreen", "falha ao preparar o vídeo ${details.url}", it)
+                    vm.playError = it.friendlyMessage()
+                }
         }
     }
 
@@ -478,7 +481,7 @@ private fun VideoDetailsList(
             }
             VideoAction.CAST -> ActionTile(Icons.Filled.Cast, "transmitir") { dialog = "cast" }
             VideoAction.PIP -> ActionTile(Icons.Filled.PictureInPictureAlt, "janela", onClick = onEnterPip)
-            VideoAction.BACKGROUND -> ActionTile(Icons.Filled.Headphones, "segundo plano", onClick = onBackgroundPlay)
+            VideoAction.BACKGROUND -> ActionTile(Icons.Filled.Headphones, "minimizar tocando", onClick = onBackgroundPlay)
             VideoAction.PODCAST -> ActionTile(Icons.Filled.Podcasts, if (podcast) "podcast ✓" else "podcast") {
                 scope.launch { runCatching { connection.setPodcast(details, !podcast) } }
             }
@@ -531,10 +534,12 @@ private fun VideoDetailsList(
                     )
                     (vm.playError ?: playerState.error?.takeIf { isCurrent })?.let {
                         Text(
-                            "não foi possível tocar: $it",
+                            "não foi possível tocar: $it (clique aqui para copiar)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = 4.dp).clickable {
+                                com.tubo.android.platform.SystemActions.copy("Tubo ${com.tubo.android.BuildConfig.VERSION_NAME}: não foi possível tocar ${details.url}: $it")
+                            },
                         )
                     }
                 }
@@ -728,7 +733,7 @@ private fun VideoDetailsList(
         "downloaded" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(if (download?.isDone == true) "baixado" else "baixando") },
-            text = { Text(if (download?.isDone == true) "Este vídeo toca do celular, sem gastar internet." else "O download continua mesmo com o app fechado.") },
+            text = { Text(if (download?.isDone == true) "Este vídeo toca do computador, sem gastar internet." else "O download continua mesmo com o app fechado.") },
             confirmButton = { TextButton(onClick = { dialog = null }) { Text("ok") } },
             dismissButton = {
                 TextButton(onClick = {
