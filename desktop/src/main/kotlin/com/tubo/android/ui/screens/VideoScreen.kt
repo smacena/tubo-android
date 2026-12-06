@@ -306,7 +306,12 @@ fun VideoScreen(
                 onNext = connection::queueNext, onPrevious = connection::queuePrevious,
             )
             TranslatedSubtitleOverlay(connection, small = false, modifier = Modifier.align(Alignment.BottomCenter))
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart)) {
+            // Fundo escuro para a seta aparecer mesmo sobre um vídeo claro
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                    .background(androidx.compose.ui.graphics.Color(0x99000000), androidx.compose.foundation.shape.CircleShape),
+            ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "voltar", tint = androidx.compose.ui.graphics.Color.White)
             }
         }

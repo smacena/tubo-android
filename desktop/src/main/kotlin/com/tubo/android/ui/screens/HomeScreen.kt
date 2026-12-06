@@ -1,6 +1,7 @@
 package com.tubo.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -319,6 +320,8 @@ private fun SearchPage(onOpenItem: (ListItem) -> Unit, onOpenLink: (String) -> B
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
+                        // No computador, clicar numa linha tiraria o foco do campo e a lista sumiria antes do clique
+                        .focusProperties { canFocus = false }
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     items(pastSearches, key = { "h|$it" }) { past ->

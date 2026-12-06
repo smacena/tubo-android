@@ -32,6 +32,13 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Histórico de buscas e sugestões: clicar numa linha agora faz a busca",
+            "Seta de voltar do vídeo com fundo escuro, para aparecer também sobre vídeos claros",
+        ),
+    ),
+    Release(
+        "0.1.3",
+        listOf(
             "Tela cheia refeita: abre numa janela própria sem borda e sai sempre pelo botão, pelo F11 ou pelo Esc",
             "Vídeo mais leve para o computador (menos processador e memória)",
         ),
