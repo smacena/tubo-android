@@ -62,6 +62,11 @@ class Navigator {
         return true
     }
 
+    /** Volta direto para o menu principal, sem passar pelas telas do meio. */
+    fun goHome() {
+        while (stack.size > 1) pop()
+    }
+
     private fun clearLater(entry: BackStackEntry) {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             kotlinx.coroutines.delay(800)

@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -137,7 +138,7 @@ fun VideoSurface(
         if (showControls && player != null && (controlsVisible || !vstate.playing)) {
             Controls(
                 player, vstate.playing, safeToggle, fullscreen, hasNext, hasPrevious, onNext, onPrevious,
-                Modifier.align(Alignment.BottomCenter),
+                Modifier,
             )
         }
     }
@@ -165,42 +166,57 @@ private fun Controls(
     val isMuted by player.muted.collectAsState()
     var dragging by remember { mutableStateOf<Float?>(null) }
     val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-            .padding(start = 8.dp, end = 8.dp, bottom = if (fullscreen) 20.dp else 0.dp)
-            .clickable(interaction, indication = null) {},
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(clock(dragging?.let { (it * dur).toLong() } ?: pos), color = Color.White, style = MaterialTheme.typography.labelSmall)
-            Slider(
-                value = dragging ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                onValueChange = { dragging = it },
-                onValueChangeFinished = { dragging?.let { player.seekTo((it * dur).toLong()) }; dragging = null },
-                enabled = dur > 0,
-                modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 8.dp),
-            )
-            Text(if (dur > 0) clock(dur) else "ao vivo", color = Color.White, style = MaterialTheme.typography.labelSmall)
+    val shade = Modifier.background(Color(0x66000000), androidx.compose.foundation.shape.CircleShape)
+    Box(modifier.fillMaxSize()) {
+        // Centro do vídeo: anterior, voltar, tocar/pausar, avançar, próximo
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconButton(onClick = onPrevious, enabled = hasPrevious, modifier = shade.alpha(if (hasPrevious) 1f else 0.35f)) {
+                Icon(Icons.Filled.SkipPrevious, "anterior", tint = Color.White)
+            }
+            IconButton(onClick = { player.seekTo(player.currentPosition - 10_000) }, modifier = shade) {
+                Icon(Icons.Filled.Replay10, "voltar 10 segundos", tint = Color.White)
+            }
+            IconButton(onClick = { player.togglePause() }, modifier = shade.size(60.dp)) {
+                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "pausar" else "tocar", tint = Color.White, modifier = Modifier.size(40.dp))
+            }
+            IconButton(onClick = { player.seekTo(player.currentPosition + 10_000) }, modifier = shade) {
+                Icon(Icons.Filled.Forward10, "avançar 10 segundos", tint = Color.White)
+            }
+            IconButton(onClick = onNext, enabled = hasNext, modifier = shade.alpha(if (hasNext) 1f else 0.35f)) {
+                Icon(Icons.Filled.SkipNext, "próximo", tint = Color.White)
+            }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            if (hasPrevious) IconButton(onClick = onPrevious) { Icon(Icons.Filled.SkipPrevious, "anterior", tint = Color.White) }
-            IconButton(onClick = { player.seekTo(player.currentPosition - 10_000) }) { Icon(Icons.Filled.Replay10, "voltar 10 segundos", tint = Color.White) }
-            IconButton(onClick = { player.togglePause() }) {
-                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "pausar" else "tocar", tint = Color.White, modifier = Modifier.size(36.dp))
+        // Base: barra de tempo, volume e tela cheia
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = if (fullscreen) 20.dp else 4.dp)
+                .clickable(interaction, indication = null) {},
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(clock(dragging?.let { (it * dur).toLong() } ?: pos), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = dragging ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                    onValueChange = { dragging = it },
+                    onValueChangeFinished = { dragging?.let { player.seekTo((it * dur).toLong()) }; dragging = null },
+                    enabled = dur > 0,
+                    modifier = Modifier.weight(1f).height(24.dp).padding(horizontal = 10.dp),
+                )
+                Text(if (dur > 0) clock(dur) else "ao vivo", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
-            IconButton(onClick = { player.seekTo(player.currentPosition + 10_000) }) { Icon(Icons.Filled.Forward10, "avançar 10 segundos", tint = Color.White) }
-            if (hasNext) IconButton(onClick = onNext) { Icon(Icons.Filled.SkipNext, "próximo", tint = Color.White) }
-            Box(Modifier.weight(1f))
-            IconButton(onClick = { player.setMuted(!player.isMuted) }) {
-                Icon(if (volume == 0 || isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "volume", tint = Color.White)
-            }
-            Slider(
-                value = volume / 200f, onValueChange = { player.setVolume((it * 200).toInt()) },
-                modifier = Modifier.width(96.dp).height(24.dp),
-            )
-            if (onFullscreenToggle != null) IconButton(onClick = { onFullscreenToggle(!fullscreen) }) {
-                Icon(if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, "tela cheia", tint = Color.White)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                IconButton(onClick = { player.setMuted(!player.isMuted) }) {
+                    Icon(if (volume == 0 || isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "volume", tint = Color.White)
+                }
+                Slider(
+                    value = volume / 200f, onValueChange = { player.setVolume((it * 200).toInt()) },
+                    modifier = Modifier.width(96.dp).height(24.dp),
+                )
+                if (onFullscreenToggle != null) IconButton(onClick = { onFullscreenToggle(!fullscreen) }) {
+                    Icon(if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, "tela cheia", tint = Color.White)
+                }
             }
         }
     }

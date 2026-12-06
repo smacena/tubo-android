@@ -34,6 +34,8 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Bedtime
@@ -245,6 +247,7 @@ fun VideoScreen(
     inPip: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
     onBack: () -> Unit,
+    onHome: () -> Unit,
     onOpen: (Screen) -> Unit,
     onOpenItem: (ListItem) -> Unit,
     onBackgroundPlay: () -> Unit,
@@ -310,13 +313,20 @@ fun VideoScreen(
                 onNext = connection::queueNext, onPrevious = connection::queuePrevious,
             )
             TranslatedSubtitleOverlay(connection, small = false, modifier = Modifier.align(Alignment.BottomCenter))
-            // Fundo escuro para a seta aparecer mesmo sobre um vídeo claro
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(androidx.compose.ui.graphics.Color(0x99000000), androidx.compose.foundation.shape.CircleShape),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "voltar", tint = androidx.compose.ui.graphics.Color.White)
+            // Fundo escuro para as setas aparecerem mesmo sobre um vídeo claro
+            Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.background(androidx.compose.ui.graphics.Color(0x99000000), androidx.compose.foundation.shape.CircleShape),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "voltar", tint = androidx.compose.ui.graphics.Color.White)
+                }
+                IconButton(
+                    onClick = onHome,
+                    modifier = Modifier.background(androidx.compose.ui.graphics.Color(0x99000000), androidx.compose.foundation.shape.CircleShape),
+                ) {
+                    Icon(Icons.Filled.Home, contentDescription = "menu principal", tint = androidx.compose.ui.graphics.Color.White)
+                }
             }
         }
 
@@ -441,6 +451,10 @@ private fun VideoDetailsList(
         )
     }
 
+    // Faixas de áudio do vídeo (idiomas / dublagem), quando há mais de uma
+    val audioOptions = remember(details.url) { connection.audioOptions(details) }
+    var selectedAudio by remember(details.url) { mutableStateOf(connection.selectedAudioId(details)) }
+
     // Botões abaixo do vídeo, na ordem e com os escondidos dos ajustes; usados nos dois estilos
     val roundBar by Settings.roundButtonBar.collectAsState()
     val actionSpecs = mutableListOf<ActionSpec>()
@@ -470,6 +484,9 @@ private fun VideoDetailsList(
                     translationState?.let { if (it.done) "pt traduzida" else it.status }
                         ?: playerState.subtitles.firstOrNull { it.selected }?.language ?: "legendas",
                 ) { dialog = "subs" }
+            }
+            VideoAction.AUDIO -> if (audioOptions.size > 1) {
+                ActionTile(Icons.Filled.Language, audioOptions.firstOrNull { it.id == selectedAudio }?.shortLabel ?: "áudio") { dialog = "audio" }
             }
             VideoAction.CHAPTERS -> if (details.chapters.isNotEmpty()) {
                 ActionTile(Icons.AutoMirrored.Filled.List, "capítulos") { dialog = "chapters" }
@@ -564,12 +581,12 @@ private fun VideoDetailsList(
             }
 
             if (!roundBar) item(key = "actions") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
+                // Todos os botões à vista (no computador a fileira não rola com o dedo e o último ficava escondido)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     actionSpecs.forEach { ActionTileView(it.icon, it.label, it.onClick) }
                 }
@@ -715,6 +732,16 @@ private fun VideoDetailsList(
             selected = if (playerState.autoQuality) com.tubo.android.player.AUTO_QUALITY else playerState.height,
             onDismiss = { dialog = null },
         ) { onChangeQuality(it); dialog = null }
+        "audio" -> ChoiceDialog(
+            title = "faixa de áudio",
+            options = audioOptions.map { it.label to it.id },
+            selected = selectedAudio,
+            onDismiss = { dialog = null },
+        ) { id ->
+            selectedAudio = id
+            dialog = null
+            scope.launch { runCatching { connection.selectAudioTrack(details, id) } }
+        }
         "chapters" -> ChoiceDialog(
             title = "capítulos",
             options = details.chapters.map { "${Format.duration(it.startSeconds.toLong()).ifEmpty { "0:00" }}  ${it.title}" to it.startSeconds },

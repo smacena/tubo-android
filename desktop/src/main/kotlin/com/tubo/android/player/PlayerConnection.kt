@@ -203,7 +203,8 @@ class PlayerConnection {
         }
         PlaybackActivity.playing = true
         openedAt = System.currentTimeMillis()
-        startedSinceOpen = !autoPlay
+        startedSinceOpen = false
+        playStartedAt = 0L
         Log.i("Player", "tocando ${m.id}: ${media.pieces.map { it::class.simpleName + (if (it is MediaPiece.Remote) " " + it.height + "p " + it.mimeType else "") }} · mrl=${mrl.substringBefore('?')} · áudio separado=${audio != null}")
         p.load(mrl, audio, startMs, autoPlay, userAgent = Http.USER_AGENT)
         refresh()
@@ -244,9 +245,43 @@ class PlayerConnection {
         open(Meta(details.url, details.title, details.channelName, details.channelUrl, details.thumbnail), media, position, autoPlay = wasPlaying)
     }
 
+    // ---------- Faixas de áudio (idiomas e dublagem) ----------
+
+    class AudioOption(val id: String, val label: String, val shortLabel: String)
+
+    /** Faixas de áudio diferentes do vídeo (uma por idioma/dublagem). */
+    fun audioOptions(details: VideoDetails): List<AudioOption> =
+        details.info.audioStreams.orEmpty().filter { !it.audioTrackId.isNullOrBlank() }.distinctBy { it.audioTrackId }.map { s ->
+            val lang = s.audioLocale?.getDisplayLanguage(java.util.Locale("pt", "BR"))?.replaceFirstChar { it.uppercase() }
+                ?.takeIf { it.isNotBlank() } ?: s.audioTrackName ?: s.audioTrackId!!
+            val kind = when (s.audioTrackType?.name) {
+                "ORIGINAL" -> "original"
+                "DUBBED" -> "dublado"
+                "DESCRIPTIVE" -> "descritivo"
+                else -> null
+            }
+            AudioOption(s.audioTrackId!!, listOfNotNull(lang, kind).joinToString(" · "), lang)
+        }
+
+    /** A faixa em uso: a escolhida, ou a original. */
+    fun selectedAudioId(details: VideoDetails): String? {
+        AudioChoice.track[details.url]?.let { return it }
+        val streams = details.info.audioStreams.orEmpty()
+        return (streams.firstOrNull { it.audioTrackType?.name == "ORIGINAL" } ?: streams.firstOrNull { !it.audioTrackId.isNullOrBlank() })?.audioTrackId
+    }
+
+    /** Troca a faixa de áudio mantendo a posição e a qualidade. */
+    suspend fun selectAudioTrack(details: VideoDetails, id: String) {
+        AudioChoice.track[details.url] = id
+        val height = if (resolved?.auto == true) AUTO_QUALITY else resolved?.height?.takeIf { it > 0 } ?: Settings.preferredQuality()
+        changeQuality(details, height)
+    }
+
     /** Passou da hora e o vídeo recém-aberto ainda não começou a tocar (travado sem erro). */
     private var openedAt = 0L
     private var startedSinceOpen = true
+    private var playStartedAt = 0L
+    private val audioChecked = mutableSetOf<String>()
     private fun stuck() = !startedSinceOpen && openedAt > 0 && System.currentTimeMillis() - openedAt > 20_000
 
     /** O vídeo precisa ser (re)carregado: é outro, ou o player parou por erro ou travou ao abrir. */
@@ -384,7 +419,7 @@ class PlayerConnection {
 
     private fun onVlcState(s: VlcState) {
         PlaybackActivity.playing = s.playing || s.buffering
-        if (s.playing) { startedSinceOpen = true; _state.value = _state.value.copy(error = null) }
+        if (s.playing) { startedSinceOpen = true; if (playStartedAt == 0L) playStartedAt = System.currentTimeMillis(); _state.value = _state.value.copy(error = null) }
         refresh()
         if (s.ended && meta != null && endedHandledFor != meta?.id) {
             val finished = meta!!.id
@@ -463,11 +498,38 @@ class PlayerConnection {
             }
             if (!p.state.value.playing) { lastTick = System.currentTimeMillis(); continue }
             checkSegments(p)
+            checkSilentAudio(p)
             checkSleepAndLimit(p)
             if (System.currentTimeMillis() - lastSave > 5_000) saveProgress()
             checkAutoQuality(p)
             // A qualidade (altura) mostrada acompanha o que o VLC está decodificando
             if (resolved?.auto == true) refresh()
+        }
+    }
+
+    /**
+     * Vídeo com áudio separado que tocou mas ficou sem nenhuma faixa de áudio (o Opus às vezes falha):
+     * reabre uma vez usando o áudio em M4A, no mesmo ponto.
+     */
+    private fun checkSilentAudio(p: VlcPlayer) {
+        val m = meta ?: return
+        val r = resolved ?: return
+        if (m.id in audioChecked || r.isLocal || r.audioOnly) return
+        if (r.pieces.none { it is MediaPiece.Remote && it.isAudio }) return
+        if (playStartedAt == 0L || System.currentTimeMillis() - playStartedAt < 6_000) return
+        val tracks = p.audioTrackCount()
+        if (tracks < 0) return
+        audioChecked += m.id
+        if (tracks > 0) return
+        Log.w("Player", "vídeo ${m.id} tocando sem faixa de áudio: tentando o áudio em M4A")
+        AudioChoice.preferAac += m.id
+        val details = PlaybackRegistry.details(m.id) ?: return
+        val position = p.currentPosition
+        scope.launch {
+            val fresh = runCatching { MediaResolver.resolve(details.info, r.height.takeIf { it > 0 } ?: Settings.preferredQuality(), r.audioOnly, auto = r.auto) }.getOrNull()
+                ?: return@launch
+            PlaybackRegistry.putResolved(fresh)
+            if (meta?.id == m.id) open(m, fresh, position)
         }
     }
 

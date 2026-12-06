@@ -144,6 +144,7 @@ fun AppRoot(
                             inPip = inPip,
                             onFullscreenChange = actions::setFullscreen,
                             onBack = { navigator.back() },
+                            onHome = { navigator.goHome() },
                             onOpen = navigator::open,
                             onOpenItem = openItem,
                             onBackgroundPlay = actions::playInBackground,

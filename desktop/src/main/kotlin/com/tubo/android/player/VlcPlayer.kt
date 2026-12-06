@@ -67,6 +67,7 @@ class VlcPlayer {
     @Volatile private var pixels = ByteArray(0)
     @Volatile private var lastFrameAt = 0L
     @Volatile private var loadedAt = 0L
+    @Volatile private var pauseWhenStarted = false
     @Volatile private var firstFrameLogged = true
     private fun since() = (System.currentTimeMillis() - loadedAt) / 1000.0
 
@@ -117,6 +118,10 @@ class VlcPlayer {
                             Image.makeRaster(info, pixels, w * 4).toComposeImageBitmap(), w, h,
                             visibleW(displayWidth).coerceIn(1, w), visibleH(displayHeight).coerceIn(1, h),
                         )
+                        if (pauseWhenStarted) {
+                            pauseWhenStarted = false
+                            Thread { runCatching { player.controls().setPause(true) } }.start() // fora do VLC, para não travar
+                        }
                     }
                 },
                 true,
@@ -155,8 +160,13 @@ class VlcPlayer {
         firstFrameLogged = false
         _frame.value = null
         _state.value = VlcState(hasMedia = true, buffering = true)
-        if (autoPlay) player.media().play(mrl, *options.toTypedArray()) else player.media().prepare(mrl, *options.toTypedArray())
+        // Pausado: abre tocando e pausa assim que o primeiro quadro aparece (o VLC fica "carregando" para sempre se só preparar)
+        pauseWhenStarted = !autoPlay
+        player.media().play(mrl, *options.toTypedArray())
     }
+
+    /** Quantas faixas de áudio o VLC encontrou (-1 se não deu para saber). */
+    fun audioTrackCount(): Int = runCatching { player.audio().trackCount() }.getOrDefault(-1)
 
     fun play() { player.controls().play() }
     fun pause() { player.controls().setPause(true) }

@@ -91,12 +91,14 @@ fun Loading(modifier: Modifier = Modifier) {
 
 @Composable
 fun ErrorMessage(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    // Vídeo só para membros / pago: não é uma falha, então sem "algo deu errado" nem "tentar de novo"
+    val exclusive = message.startsWith("Conteúdo pago")
     Column(
         modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "algo deu errado",
+            if (exclusive) "vídeo exclusivo" else "algo deu errado",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -107,7 +109,7 @@ fun ErrorMessage(message: String, onRetry: (() -> Unit)?, modifier: Modifier = M
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp),
         )
-        if (onRetry != null) {
+        if (onRetry != null && !exclusive) {
             TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
                 Text("tentar de novo", color = MaterialTheme.colorScheme.primary)
             }

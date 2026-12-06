@@ -13,6 +13,14 @@ import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /** Escolhe os melhores streams de um vídeo e prepara as peças para o player. */
+/** Escolhas de áudio por vídeo (valem enquanto o Tubo está aberto). */
+object AudioChoice {
+    /** Faixa escolhida pela pessoa (id da faixa do YouTube, ex.: "pt-BR.4"). */
+    val track = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Vídeos em que o áudio Opus ficou mudo: usa o M4A. */
+    val preferAac: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+}
+
 object MediaResolver {
 
     private const val TAG = "MediaResolver"
@@ -37,7 +45,7 @@ object MediaResolver {
     fun resolveBlocking(info: StreamInfo, targetHeight: Int, audioOnly: Boolean = false, auto: Boolean = false): ResolvedMedia {
         val subtitles = pickSubtitles(info)
         if (audioOnly && info.streamType != StreamType.LIVE_STREAM && info.streamType != StreamType.AUDIO_LIVE_STREAM) {
-            pickAudio(info.audioStreams.orEmpty())?.let { toPiece(it, info) }?.let { piece ->
+            pickAudio(info.audioStreams.orEmpty(), info.url)?.let { toPiece(it, info) }?.let { piece ->
                 return ResolvedMedia(info.url, listOf(piece), subtitles, 0, emptyList(), info.duration, audioOnly = true)
             }
         }
@@ -66,7 +74,7 @@ object MediaResolver {
             .filter { it.height in 1..MAX_HEIGHT && it.deliveryMethod != DeliveryMethod.TORRENT }
         val muxed = info.videoStreams.orEmpty()
             .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
-        val audio = pickAudio(info.audioStreams.orEmpty())
+        val audio = pickAudio(info.audioStreams.orEmpty(), info.url)
 
         val heights = (videoOnly.map { it.height } + muxed.map { it.height })
             .filter { it > 0 }.distinct().sorted()
@@ -151,14 +159,21 @@ object MediaResolver {
         else -> 3
     }
 
-    /** Áudio original (não dublado) com a maior taxa de bits. */
-    private fun pickAudio(streams: List<AudioStream>): AudioStream? {
+    /**
+     * Áudio do vídeo: a faixa que a pessoa escolheu (idioma/dublagem); sem escolha, a original.
+     * Dentro da faixa, a maior taxa de bits (ou o formato M4A, se o Opus ficou sem som).
+     */
+    private fun pickAudio(streams: List<AudioStream>, videoUrl: String): AudioStream? {
         val usable = streams.filter { it.deliveryMethod != DeliveryMethod.TORRENT }
         if (usable.isEmpty()) return null
-        val original = usable.filter {
-            it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL
-        }.ifEmpty { usable }
-        return original.maxBy { it.averageBitrate }
+        val chosen = AudioChoice.track[videoUrl]?.let { id -> usable.filter { it.audioTrackId == id } }.orEmpty()
+        val track = chosen.ifEmpty {
+            usable.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty { usable }
+        }
+        if (videoUrl in AudioChoice.preferAac) {
+            track.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }?.let { return it }
+        }
+        return track.maxBy { it.averageBitrate }
     }
 
     private const val MAX_SUBTITLES = 5

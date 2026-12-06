@@ -12,6 +12,7 @@ enum class VideoAction(val label: String) {
     SPEED("velocidade"),
     QUALITY("qualidade"),
     SUBTITLES("legendas"),
+    AUDIO("faixa de áudio (idioma/dublagem)"),
     CHAPTERS("capítulos"),
     WATCH_LATER("assistir depois"),
     SAVE("salvar em playlist"),
