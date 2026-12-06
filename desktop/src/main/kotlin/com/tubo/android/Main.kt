@@ -119,6 +119,15 @@ fun main(args: Array<String>) {
         var fullscreen by remember { mutableStateOf(false) }
         fun setFullscreen(on: Boolean) { fullscreen = on }
         fun toggleFullscreen() { fullscreen = !fullscreen }
+        var placementBefore by remember { mutableStateOf(androidx.compose.ui.window.WindowPlacement.Floating) }
+        LaunchedEffect(fullscreen) {
+            if (fullscreen) {
+                placementBefore = windowState.placement
+                windowState.placement = androidx.compose.ui.window.WindowPlacement.Maximized
+            } else if (windowState.placement == androidx.compose.ui.window.WindowPlacement.Maximized) {
+                windowState.placement = placementBefore
+            }
+        }
         fun restoreFromPip() { pip = false; windowState.isMinimized = false; visible = true }
         fun quit() { runCatching { connection.release() }; com.tubo.android.platform.Mpris.stop(); exitApplication() }
         val actions = remember {
@@ -249,26 +258,6 @@ fun main(args: Array<String>) {
                         text = { Text("O Tubo usa o VLC para tocar os vídeos. Instale com:\n\nsudo apt install vlc\n\ne abra o Tubo de novo.") },
                         confirmButton = { TextButton(onClick = ::quit) { Text("fechar") } },
                     )
-                }
-            }
-        }
-
-        if (fullscreen) {
-            val bounds = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds }
-            Window(
-                onCloseRequest = { fullscreen = false },
-                state = rememberWindowState(
-                    position = androidx.compose.ui.window.WindowPosition(bounds.x.dp, bounds.y.dp),
-                    size = androidx.compose.ui.unit.DpSize(bounds.width.dp, bounds.height.dp),
-                ),
-                undecorated = true,
-                resizable = false,
-                title = playerState.title?.let { "$it · Tubo" } ?: "Tubo",
-                icon = icon,
-                onKeyEvent = ::onKey,
-            ) {
-                TuboTheme(dark = dark, accent = Color(accent)) {
-                    com.tubo.android.ui.screens.FullscreenVideo(connection) { fullscreen = false }
                 }
             }
         }

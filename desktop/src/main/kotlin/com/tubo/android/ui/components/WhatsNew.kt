@@ -32,6 +32,15 @@ private val CHANGELOG = listOf(
     Release(
         null,
         listOf(
+            "Tela cheia agora usa a própria janela (a barra de título não some mais)",
+            "Controles da tela cheia mais acima, para o pé do monitor não cortar",
+            "Clique duplo ao abrir um vídeo não ativa mais a tela cheia sem querer",
+            "Erro dos comentários agora mostra o motivo",
+        ),
+    ),
+    Release(
+        "0.1.5",
+        listOf(
             "Corrigido o bloco da biblioteca que girando aparecia por cima da aba busca e o artefato que subia pela esquerda ao trocar de tela",
         ),
     ),

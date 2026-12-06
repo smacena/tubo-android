@@ -84,6 +84,10 @@ fun VideoSurface(
 ) {
     val frame by (player?.frame ?: remember { kotlinx.coroutines.flow.MutableStateFlow(null) }).collectAsState()
     val vstate by (player?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.tubo.android.player.VlcState()) }).collectAsState()
+    val shownAt = remember { System.currentTimeMillis() }
+    val safeToggle: ((Boolean) -> Unit)? = onFullscreenToggle?.let { f ->
+        { on: Boolean -> if (System.currentTimeMillis() - shownAt > 800) f(on) } // ignora o 2º clique de um clique duplo
+    }
     var controlsVisible by remember { mutableStateOf(true) }
     var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
     fun poke() { lastTouch = System.currentTimeMillis(); controlsVisible = true }
@@ -132,7 +136,7 @@ fun VideoSurface(
         overlay()
         if (showControls && player != null && (controlsVisible || !vstate.playing)) {
             Controls(
-                player, vstate.playing, onFullscreenToggle, fullscreen, hasNext, hasPrevious, onNext, onPrevious,
+                player, vstate.playing, safeToggle, fullscreen, hasNext, hasPrevious, onNext, onPrevious,
                 Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -165,7 +169,7 @@ private fun Controls(
         modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-            .padding(horizontal = 8.dp)
+            .padding(start = 8.dp, end = 8.dp, bottom = if (fullscreen) 48.dp else 0.dp)
             .clickable(interaction, indication = null) {},
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -227,7 +227,10 @@ class VideoViewModel(private val url: String) : ViewModel() {
                 } else {
                     commentsNext = null
                 }
-            }.onFailure { commentsError = it.friendlyMessage() }
+            }.onFailure {
+                com.tubo.android.platform.Log.e("VideoViewModel", "falha nos comentários de $url", it)
+                commentsError = it.friendlyMessage() + " (" + it::class.java.simpleName + ": " + (it.message ?: "").take(80) + ")"
+            }
             commentsLoading = false
         }
     }
@@ -269,9 +272,9 @@ fun VideoScreen(
     val hasNext = queue.any { it.url != playerState.mediaId }
     val hasPrevious = back.isNotEmpty()
 
-    // Tela cheia: o vídeo fica numa janela própria (FullscreenVideo); aqui só fundo preto
+    // Tela cheia: só o vídeo, ocupando a janela (que o Main.kt maximiza)
     if (fullscreen) {
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+        FullscreenVideo(connection) { onFullscreenChange(false) }
         return
     }
     // Janela flutuante: só o vídeo
